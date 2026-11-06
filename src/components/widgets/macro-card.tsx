@@ -1,0 +1,169 @@
+'use client';
+
+import React from 'react';
+import { motion } from 'framer-motion';
+import { Flame, Beef, Wheat, Droplets, Leaf } from 'lucide-react';
+
+interface MacroCardProps {
+  caloriesConsumed: number;
+  caloriesTarget: number;
+  proteinConsumed: number;
+  proteinTarget: number;
+  carbsConsumed: number;
+  carbsTarget: number;
+  fatConsumed: number;
+  fatTarget: number;
+  fiberConsumed: number;
+  fiberTarget: number;
+}
+
+export function MacroCard({
+  caloriesConsumed,
+  caloriesTarget,
+  proteinConsumed,
+  proteinTarget,
+  carbsConsumed,
+  carbsTarget,
+  fatConsumed,
+  fatTarget,
+  fiberConsumed,
+  fiberTarget
+}: MacroCardProps) {
+  const calPercent = Math.min(100, Math.round((caloriesConsumed / (caloriesTarget || 1)) * 100));
+  const remainingCals = Math.max(0, caloriesTarget - caloriesConsumed);
+
+  const macros = [
+    {
+      name: 'Protein',
+      consumed: proteinConsumed,
+      target: proteinTarget,
+      unit: 'g',
+      icon: Beef,
+      color: 'bg-emerald-500',
+      textColor: 'text-emerald-400',
+      bgColor: 'bg-emerald-500/10',
+      borderColor: 'border-emerald-500/20'
+    },
+    {
+      name: 'Carbs',
+      consumed: carbsConsumed,
+      target: carbsTarget,
+      unit: 'g',
+      icon: Wheat,
+      color: 'bg-sky-500',
+      textColor: 'text-sky-400',
+      bgColor: 'bg-sky-500/10',
+      borderColor: 'border-sky-500/20'
+    },
+    {
+      name: 'Fat',
+      consumed: fatConsumed,
+      target: fatTarget,
+      unit: 'g',
+      icon: Droplets,
+      color: 'bg-amber-500',
+      textColor: 'text-amber-400',
+      bgColor: 'bg-amber-500/10',
+      borderColor: 'border-amber-500/20'
+    },
+    {
+      name: 'Fibre',
+      consumed: fiberConsumed,
+      target: fiberTarget,
+      unit: 'g',
+      icon: Leaf,
+      color: 'bg-teal-400',
+      textColor: 'text-teal-400',
+      bgColor: 'bg-teal-500/10',
+      borderColor: 'border-teal-500/20'
+    }
+  ];
+
+  return (
+    <div className="p-6 rounded-2xl bg-white/[0.02] border border-white/5 space-y-6">
+      {/* Top Calorie Intake Row */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-white/5">
+        <div className="flex items-center gap-3">
+          <div className="p-2.5 rounded-xl bg-gradient-to-br from-emerald-500/20 to-teal-500/10 border border-emerald-500/30 text-emerald-400">
+            <Flame className="w-6 h-6" />
+          </div>
+          <div>
+            <span className="text-xs text-gray-400 uppercase tracking-wider font-semibold block">
+              Daily Calorie Target
+            </span>
+            <div className="flex items-baseline gap-2">
+              <span className="text-2xl font-bold text-white tracking-tight">
+                {Math.round(caloriesConsumed).toLocaleString()}
+              </span>
+              <span className="text-sm text-gray-400 font-mono">
+                / {Math.round(caloriesTarget).toLocaleString()} kcal
+              </span>
+            </div>
+          </div>
+        </div>
+
+        <div className="sm:text-right">
+          <span className="text-xs text-emerald-400 font-mono font-medium block">
+            {remainingCals > 0 ? `${Math.round(remainingCals)} kcal remaining` : 'Target reached'}
+          </span>
+          <span className="text-xs text-gray-400 block mt-0.5">
+            {calPercent}% of daily budget
+          </span>
+        </div>
+      </div>
+
+      {/* Calorie Bar */}
+      <div className="w-full bg-white/[0.05] h-2.5 rounded-full overflow-hidden">
+        <motion.div
+          initial={{ width: 0 }}
+          animate={{ width: `${calPercent}%` }}
+          transition={{ duration: 1, ease: [0.16, 1, 0.3, 1] }}
+          className="h-full bg-gradient-to-r from-emerald-500 via-teal-400 to-sky-400 rounded-full"
+        />
+      </div>
+
+      {/* 4 Macro Bars Grid */}
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3.5">
+        {macros.map((macro) => {
+          const percent = Math.min(100, Math.round((macro.consumed / (macro.target || 1)) * 100));
+          const Icon = macro.icon;
+
+          return (
+            <div
+              key={macro.name}
+              className={`p-3.5 rounded-xl bg-white/[0.02] border ${macro.borderColor} space-y-2.5`}
+            >
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-medium text-gray-300 flex items-center gap-1.5">
+                  <Icon className={`w-3.5 h-3.5 ${macro.textColor}`} />
+                  {macro.name}
+                </span>
+                <span className="text-[11px] font-mono text-gray-400">
+                  {percent}%
+                </span>
+              </div>
+
+              <div>
+                <span className="text-lg font-bold text-white tracking-tight">
+                  {Math.round(macro.consumed)}
+                </span>
+                <span className="text-xs text-gray-400 ml-1">
+                  /{macro.target}{macro.unit}
+                </span>
+              </div>
+
+              <div className="w-full bg-white/[0.05] h-1.5 rounded-full overflow-hidden">
+                <motion.div
+                  initial={{ width: 0 }}
+                  animate={{ width: `${percent}%` }}
+                  transition={{ duration: 0.8, ease: 'easeOut' }}
+                  className={`h-full ${macro.color} rounded-full`}
+                />
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}

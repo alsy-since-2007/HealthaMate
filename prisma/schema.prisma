@@ -1,0 +1,368 @@
+// HealthMate Prisma Schema
+// Target Database: PostgreSQL
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  STUDENT
+  ADMIN
+  MESS_MANAGER
+}
+
+enum Gender {
+  MALE
+  FEMALE
+  OTHER
+}
+
+enum DietPreference {
+  VEGETARIAN
+  EGGETARIAN
+  NON_VEGETARIAN
+}
+
+enum ActivityLevel {
+  SEDENTARY
+  LIGHTLY_ACTIVE
+  MODERATELY_ACTIVE
+  VERY_ACTIVE
+  EXTREMELY_ACTIVE
+}
+
+enum GoalType {
+  WEIGHT_LOSS
+  WEIGHT_GAIN
+  FAT_LOSS
+  MUSCLE_GAIN
+  MAINTENANCE
+}
+
+enum MealType {
+  BREAKFAST
+  LUNCH
+  SNACKS
+  DINNER
+}
+
+enum DayOfWeek {
+  MONDAY
+  TUESDAY
+  WEDNESDAY
+  THURSDAY
+  FRIDAY
+  SATURDAY
+  SUNDAY
+}
+
+model User {
+  id            String    @id @default(uuid())
+  email         String    @unique // must end with @iimsambalpur.ac.in
+  name          String?
+  role          Role      @default(STUDENT)
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+  lastLoginAt   DateTime?
+  isActive      Boolean   @default(true)
+
+  profile       Profile?
+  mealUploads   MealUpload[]
+  notifications Notification[]
+  consentRecords ConsentRecord[]
+  auditLogs     AuditLog[]
+  loginHistory  LoginHistory[]
+
+  @@map("users")
+}
+
+model LoginHistory {
+  id        String   @id @default(uuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  ipAddress String?
+  userAgent String?
+  device    String?
+  createdAt DateTime @default(now())
+
+  @@map("login_history")
+}
+
+model OtpCode {
+  id        String   @id @default(uuid())
+  email     String
+  code      String
+  expiresAt DateTime
+  used      Boolean  @default(false)
+  attempts  Int      @default(0)
+  createdAt DateTime @default(now())
+
+  @@index([email])
+  @@map("otp_codes")
+}
+
+model Profile {
+  id                String          @id @default(uuid())
+  userId            String          @unique
+  user              User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  
+  // Personal Info
+  age               Int
+  gender            Gender
+  dateOfBirth       DateTime?
+  height            Float           // in cm
+  weight            Float           // in kg
+  
+  // Lifestyle & Goals
+  activityLevel     ActivityLevel   @default(MODERATELY_ACTIVE)
+  waterIntakeTarget Float           @default(3000) // in ml
+  sleepDuration     Float           @default(7.5)  // in hours
+  goalType          GoalType        @default(MAINTENANCE)
+  dietPreference    DietPreference  @default(VEGETARIAN)
+
+  // Calculated Health Engine Targets
+  bmi               Float
+  bmr               Float
+  tdee              Float
+  targetCalories    Float
+  targetProtein     Float           // in grams
+  targetCarbs       Float           // in grams
+  targetFat         Float           // in grams
+  targetFiber       Float           // in grams
+
+  healthScore       Int             @default(80) // 0-100
+  nutritionScore    Int             @default(75) // 0-100
+
+  createdAt         DateTime        @default(now())
+  updatedAt         DateTime        @updatedAt
+
+  conditions        HealthCondition[]
+  allergies         Allergy[]
+
+  @@map("profiles")
+}
+
+model HealthCondition {
+  id          String   @id @default(uuid())
+  profileId   String
+  profile     Profile  @relation(fields: [profileId], references: [id], onDelete: Cascade)
+  name        String   // Diabetes, Hypertension, Thyroid, PCOS, High Cholesterol, Kidney Disease, Heart Disease, Digestive Disorders
+  severity    String?  // MILD, MODERATE, SEVERE
+  notes       String?
+  createdAt   DateTime @default(now())
+
+  @@map("health_conditions")
+}
+
+model Allergy {
+  id          String   @id @default(uuid())
+  profileId   String
+  profile     Profile  @relation(fields: [profileId], references: [id], onDelete: Cascade)
+  name        String   // Milk, Gluten, Soy, Peanuts, Egg, Tree Nuts, Other
+  createdAt   DateTime @default(now())
+
+  @@map("allergies")
+}
+
+model MonthlyMenu {
+  id          String    @id @default(uuid())
+  month       Int       // 1 - 12
+  year        Int       // e.g. 2026
+  title       String    // e.g. "October 2026 Recurring Mess Cycle"
+  isActive    Boolean   @default(true)
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  days        MenuDay[]
+
+  @@unique([month, year])
+  @@map("monthly_menus")
+}
+
+model MenuDay {
+  id            String       @id @default(uuid())
+  menuId        String
+  menu          MonthlyMenu  @relation(fields: [menuId], references: [id], onDelete: Cascade)
+  dayOfWeek     DayOfWeek
+
+  meals         MenuMeal[]
+
+  @@unique([menuId, dayOfWeek])
+  @@map("menu_days")
+}
+
+model MenuMeal {
+  id            String       @id @default(uuid())
+  menuDayId     String
+  menuDay       MenuDay      @relation(fields: [menuDayId], references: [id], onDelete: Cascade)
+  mealType      MealType
+  startTime     String?      // e.g. "07:30"
+  endTime       String?      // e.g. "09:30"
+
+  items         MenuMealItem[]
+
+  @@unique([menuDayId, mealType])
+  @@map("menu_meals")
+}
+
+model MenuMealItem {
+  id          String     @id @default(uuid())
+  menuMealId  String
+  menuMeal    MenuMeal   @relation(fields: [menuMealId], references: [id], onDelete: Cascade)
+  foodItemId  String
+  foodItem    FoodItem   @relation(fields: [foodItemId], references: [id])
+  category    String     // "Rice", "Dal", "Vegetable", "Bread", "Curd", "Dessert", "NonVeg"
+  isOptional  Boolean    @default(false)
+
+  @@map("menu_meal_items")
+}
+
+model FoodItem {
+  id            String        @id @default(uuid())
+  name          String        @unique // e.g. "Jeera Rice", "Dal Makhani", "Paneer Lababdar"
+  category      String        // Rice, Dal, Sabji, Paneer, Non-Veg, Bread, Dairy, Snack, Dessert
+  dietType      DietPreference @default(VEGETARIAN)
+  servingSize   Float         @default(100) // in grams or ml
+  servingUnit   String        @default("g") // g, ml, piece, cup
+  calories      Float         // kcal per serving
+  protein       Float         // grams
+  carbohydrates Float         // grams
+  fat           Float         // grams
+  fiber         Float         // grams
+
+  // Micronutrients
+  sodium        Float?        // mg
+  potassium     Float?        // mg
+  calcium       Float?        // mg
+  iron          Float?        // mg
+  sugar         Float?        // grams
+
+  description   String?
+  imageUrl      String?
+
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+
+  menuMealItems MenuMealItem[]
+  mealFoods     MealFood[]
+
+  @@map("food_items")
+}
+
+model MealUpload {
+  id            String      @id @default(uuid())
+  userId        String
+  user          User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  mealType      MealType
+  imageUrl      String?
+  notes         String?
+  totalCalories Float       @default(0)
+  totalProtein  Float       @default(0)
+  totalCarbs    Float       @default(0)
+  totalFat      Float       @default(0)
+  totalFiber    Float       @default(0)
+
+  // AI Pipeline Metadata
+  aiConfidence  Float?
+  trayType      String      @default("IIM_SAMBALPUR_STANDARD_5_SLOT")
+  detectionRaw  String?     // JSON string of detected bounding boxes & volumes
+
+  createdAt     DateTime    @default(now())
+  updatedAt     DateTime    @updatedAt
+
+  foods         MealFood[]
+
+  @@index([userId, createdAt])
+  @@map("meal_uploads")
+}
+
+model MealFood {
+  id              String      @id @default(uuid())
+  mealUploadId    String
+  mealUpload      MealUpload  @relation(fields: [mealUploadId], references: [id], onDelete: Cascade)
+  foodItemId      String
+  foodItem        FoodItem    @relation(fields: [foodItemId], references: [id])
+  
+  genericClass    String?     // e.g. "Rice", "Dal" (from YOLO detector)
+  estimatedWeight Float       // in grams (from Depth + Area estimator)
+  calories        Float
+  protein         Float
+  carbs           Float
+  fat             Float
+  fiber           Float
+
+  @@map("meal_foods")
+}
+
+model Recommendation {
+  id          String   @id @default(uuid())
+  userId      String
+  title       String
+  message     String
+  category    String   // CALORIE_ALERT, PROTEIN_DEFICIT, MEDICAL_CAUTION, MENU_TIP, HYDRATION
+  priority    String   @default("NORMAL") // HIGH, NORMAL, LOW
+  isRead      Boolean  @default(false)
+  createdAt   DateTime @default(now())
+
+  @@index([userId])
+  @@map("recommendations")
+}
+
+model Notification {
+  id        String   @id @default(uuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title     String
+  content   String
+  type      String   // OTP, WEEKLY_DIGEST, HEALTH_ALERT, MENU_UPDATE
+  channel   String   @default("IN_APP") // IN_APP, EMAIL, BOTH
+  isRead    Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  @@index([userId])
+  @@map("notifications")
+}
+
+model ConsentRecord {
+  id             String   @id @default(uuid())
+  userId         String?
+  user           User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+  ipAddress      String?
+  essential      Boolean  @default(true)
+  analytics      Boolean  @default(false)
+  personalization Boolean @default(false)
+  policyVersion  String   @default("1.0.0")
+  consentedAt    DateTime @default(now())
+
+  @@map("consent_records")
+}
+
+model AnalyticsSummary {
+  id            String   @id @default(uuid())
+  date          DateTime @default(now())
+  totalUsers    Int      @default(0)
+  activeUsers   Int      @default(0)
+  totalMeals    Int      @default(0)
+  avgCalories   Float    @default(0)
+  avgProtein    Float    @default(0)
+  topFoodItem   String?
+
+  @@map("analytics_summaries")
+}
+
+model AuditLog {
+  id        String   @id @default(uuid())
+  userId    String?
+  user      User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+  action    String   // LOGIN, MENU_UPDATE, PROFILE_UPDATE, MEAL_UPLOAD, BULK_CSV_UPLOAD
+  details   String?  // JSON or text description
+  ipAddress String?
+  createdAt DateTime @default(now())
+
+  @@map("audit_logs")
+}
