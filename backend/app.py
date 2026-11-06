@@ -10,9 +10,9 @@ ROOT_DIR = BACKEND_DIR.parent
 if str(ROOT_DIR) not in sys.path:
     sys.path.insert(0, str(ROOT_DIR))
 
-from backend.config import config_by_name
-from backend.models import db
-from backend.routes import register_routes
+from config import config_by_name
+from models import db
+from routes import register_routes
 
 
 def create_app(config_name: str = None) -> Flask:
