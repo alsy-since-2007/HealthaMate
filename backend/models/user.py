@@ -1,7 +1,7 @@
 import uuid
 from datetime import datetime, timezone
 from werkzeug.security import generate_password_hash, check_password_hash
-from backend.models import db
+from models import db
 
 
 class User(db.Model):

@@ -1,6 +1,6 @@
 from datetime import datetime, timezone, timedelta
 from typing import Dict, Any, List
-from backend.models import MealHistory, Profile
+from models import MealHistory, Profile
 
 
 class HealthAnalysisService:

@@ -1,6 +1,6 @@
 from datetime import datetime
 from typing import Dict, Any, List, Optional
-from backend.models import MonthlyMenu, MenuDay, MenuMeal, MenuMealItem, FoodItem
+from models import MonthlyMenu, MenuDay, MenuMeal, MenuMealItem, FoodItem
 
 
 class MenuMatchingService:

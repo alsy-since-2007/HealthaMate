@@ -3,15 +3,15 @@ from flask_sqlalchemy import SQLAlchemy
 db = SQLAlchemy()
 
 # Import models to ensure they are registered with SQLAlchemy
-from backend.models.user import User
-from backend.models.profile import Profile, HealthCondition, Allergy, FoodPreference, FavoriteFood
-from backend.models.food_item import FoodItem
-from backend.models.nutrition import NutritionData
-from backend.models.menu import MonthlyMenu, MenuDay, MenuMeal, MenuMealItem
-from backend.models.meal_history import MealHistory, DetectedMeal
-from backend.models.recommendation import Recommendation
-from backend.models.feedback_sample import FeedbackSample
-from backend.models.intelligence_models import (
+from models.user import User
+from models.profile import Profile, HealthCondition, Allergy, FoodPreference, FavoriteFood
+from models.food_item import FoodItem
+from models.nutrition import NutritionData
+from models.menu import MonthlyMenu, MenuDay, MenuMeal, MenuMealItem
+from models.meal_history import MealHistory, DetectedMeal
+from models.recommendation import Recommendation
+from models.feedback_sample import FeedbackSample
+from models.intelligence_models import (
     HealthScoreLog,
     MealScoreLog,
     HydrationLog,
@@ -23,7 +23,7 @@ from backend.models.intelligence_models import (
     Achievement,
     AIChatMessage,
 )
-from backend.models.otp import OtpRequest
+from models.otp import OtpRequest
 
 __all__ = [
     "db",

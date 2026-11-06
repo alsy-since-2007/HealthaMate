@@ -11,21 +11,21 @@ This package encapsulates:
 9. Recommendation Engine (Personalized Multi-Tiered Dietary Recommendations)
 """
 
-from backend.services.yolo_service import YOLOService
-from backend.services.menu_matching_service import MenuMatchingService
-from backend.services.segmentation_service import SegmentationService
-from backend.services.depth_estimation_service import DepthEstimationService
-from backend.services.volume_estimation_service import VolumeEstimationService
-from backend.services.nutrition_service import NutritionService
-from backend.services.user_profile_service import UserProfileService
-from backend.services.health_analysis_service import HealthAnalysisService
-from backend.services.recommendation_service import RecommendationService
-from backend.services.special_food_rules_service import SpecialFoodRulesService
-from backend.services.health_score_engine import HealthScoreEngine
-from backend.services.food_waste_service import FoodWasteService
-from backend.services.gamification_service import GamificationService
-from backend.services.future_menu_service import FutureMenuService
-from backend.services.ai_coach_service import AICoachService
+from services.yolo_service import YOLOService
+from services.menu_matching_service import MenuMatchingService
+from services.segmentation_service import SegmentationService
+from services.depth_estimation_service import DepthEstimationService
+from services.volume_estimation_service import VolumeEstimationService
+from services.nutrition_service import NutritionService
+from services.user_profile_service import UserProfileService
+from services.health_analysis_service import HealthAnalysisService
+from services.recommendation_service import RecommendationService
+from services.special_food_rules_service import SpecialFoodRulesService
+from services.health_score_engine import HealthScoreEngine
+from services.food_waste_service import FoodWasteService
+from services.gamification_service import GamificationService
+from services.future_menu_service import FutureMenuService
+from services.ai_coach_service import AICoachService
 
 __all__ = [
     "YOLOService",

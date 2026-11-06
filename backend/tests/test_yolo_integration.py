@@ -5,8 +5,8 @@ import unittest
 from pathlib import Path
 from PIL import Image
 
-from backend.app import create_app
-from backend.services.yolo_service import YOLOService, get_yolo_service
+from app import create_app
+from services.yolo_service import YOLOService, get_yolo_service
 
 
 class TestYOLOIntegration(unittest.TestCase):

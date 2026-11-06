@@ -5,9 +5,9 @@ from datetime import datetime
 import pandas as pd
 from flask import Blueprint, request, jsonify
 
-from backend.models import db, MonthlyMenu, MenuDay, MenuMeal, MenuMealItem, FoodItem
-from backend.services.menu_matching_service import MenuMatchingService
-from backend.utils.response_helpers import api_response, error_response
+from models import db, MonthlyMenu, MenuDay, MenuMeal, MenuMealItem, FoodItem
+from services.menu_matching_service import MenuMatchingService
+from utils.response_helpers import api_response, error_response
 
 menu_bp = Blueprint("menu", __name__, url_prefix="/menu")
 

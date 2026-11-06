@@ -6,17 +6,17 @@ from pathlib import Path
 from flask import Blueprint, request, jsonify, current_app, has_app_context
 from werkzeug.utils import secure_filename
 
-from backend.models import db, MealHistory, DetectedMeal, FoodItem, FeedbackSample
-from backend.services.yolo_service import YOLOService, get_yolo_service
-from backend.services.menu_matching_service import MenuMatchingService
-from backend.services.segmentation_service import SegmentationService
-from backend.services.depth_estimation_service import DepthEstimationService
-from backend.services.volume_estimation_service import VolumeEstimationService
-from backend.services.nutrition_service import NutritionService
-from backend.services.recommendation_service import RecommendationService
-from backend.services.feedback_dataset_service import persist_feedback_asset
-from backend.utils.auth_middleware import optional_jwt
-from backend.utils.response_helpers import api_response, error_response
+from models import db, MealHistory, DetectedMeal, FoodItem, FeedbackSample
+from services.yolo_service import YOLOService, get_yolo_service
+from services.menu_matching_service import MenuMatchingService
+from services.segmentation_service import SegmentationService
+from services.depth_estimation_service import DepthEstimationService
+from services.volume_estimation_service import VolumeEstimationService
+from services.nutrition_service import NutritionService
+from services.recommendation_service import RecommendationService
+from services.feedback_dataset_service import persist_feedback_asset
+from utils.auth_middleware import optional_jwt
+from utils.response_helpers import api_response, error_response
 
 detect_bp = Blueprint("detect", __name__, url_prefix="/detect")
 
@@ -389,8 +389,8 @@ def detect_food_pipeline():
         mapped_dishes = list(dict.fromkeys([p["mappedDish"] for p in detailed_predictions]))
 
         if user_id:
-            from backend.services.user_profile_service import UserProfileService
-            from backend.services.health_score_engine import HealthScoreEngine
+            from services.user_profile_service import UserProfileService
+            from services.health_score_engine import HealthScoreEngine
             profile = UserProfileService.get_or_create_profile(user_id)
 
             meal_score_eval = HealthScoreEngine.evaluate_meal_score(

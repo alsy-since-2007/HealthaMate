@@ -1,7 +1,7 @@
 from flask import Blueprint, request, jsonify
-from backend.services.gamification_service import GamificationService
-from backend.utils.auth_middleware import optional_jwt
-from backend.utils.response_helpers import api_response, error_response
+from services.gamification_service import GamificationService
+from utils.auth_middleware import optional_jwt
+from utils.response_helpers import api_response, error_response
 
 gamification_bp = Blueprint("gamification", __name__, url_prefix="/gamification")
 

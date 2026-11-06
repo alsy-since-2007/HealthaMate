@@ -1,8 +1,8 @@
 from flask import Blueprint, request, jsonify
-from backend.models import db, FoodWasteRecord
-from backend.services.food_waste_service import FoodWasteService
-from backend.utils.auth_middleware import optional_jwt
-from backend.utils.response_helpers import api_response, error_response
+from models import db, FoodWasteRecord
+from services.food_waste_service import FoodWasteService
+from utils.auth_middleware import optional_jwt
+from utils.response_helpers import api_response, error_response
 
 waste_bp = Blueprint("food_waste", __name__, url_prefix="/food-waste")
 

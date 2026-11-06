@@ -1,7 +1,7 @@
 import json
 from datetime import datetime, timezone
 from typing import Dict, Any, List, Optional
-from backend.models import db, HealthScoreLog, MealScoreLog, Profile, MealHistory, HydrationLog
+from models import db, HealthScoreLog, MealScoreLog, Profile, MealHistory, HydrationLog
 
 
 class HealthScoreEngine:

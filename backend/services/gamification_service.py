@@ -1,6 +1,6 @@
 from datetime import datetime, timezone
 from typing import Dict, Any, List, Optional
-from backend.models import db, UserStreak, Achievement
+from models import db, UserStreak, Achievement
 
 
 STANDARD_BADGES = [

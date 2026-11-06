@@ -1,5 +1,5 @@
 from typing import Dict, Any, Optional
-from backend.models import db, FoodWasteRecord, MealHistory
+from models import db, FoodWasteRecord, MealHistory
 
 
 class FoodWasteService:

@@ -8,9 +8,9 @@ root_dir = backend_dir.parent
 if str(root_dir) not in sys.path:
     sys.path.insert(0, str(root_dir))
 
-from backend.app import create_app
-from backend.models import db
-from backend.database.schema_sync import inspect_schema, sync_database_schema
+from app import create_app
+from models import db
+from database.schema_sync import inspect_schema, sync_database_schema
 
 
 def main():

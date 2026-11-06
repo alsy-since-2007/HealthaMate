@@ -1,8 +1,8 @@
 from flask import Blueprint, request, jsonify
-from backend.models import db, AIChatMessage
-from backend.services.ai_coach_service import AICoachService
-from backend.utils.auth_middleware import optional_jwt
-from backend.utils.response_helpers import api_response, error_response
+from models import db, AIChatMessage
+from services.ai_coach_service import AICoachService
+from utils.auth_middleware import optional_jwt
+from utils.response_helpers import api_response, error_response
 
 coach_bp = Blueprint("ai_coach", __name__, url_prefix="/ai-coach")
 

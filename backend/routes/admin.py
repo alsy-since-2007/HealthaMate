@@ -5,13 +5,13 @@ from datetime import datetime
 
 from flask import Blueprint, request, jsonify, Response
 
-from backend.models import db, FeedbackSample
-from backend.services.feedback_dataset_service import (
+from models import db, FeedbackSample
+from services.feedback_dataset_service import (
     build_learning_metrics,
     export_feedback_dataset,
     persist_feedback_asset,
 )
-from backend.utils.response_helpers import api_response, error_response
+from utils.response_helpers import api_response, error_response
 
 admin_bp = Blueprint("admin", __name__, url_prefix="/admin")
 

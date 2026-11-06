@@ -1,7 +1,7 @@
 import uuid
 import json
 from datetime import datetime, timezone, timedelta
-from backend.models import db
+from models import db
 
 
 class OtpRequest(db.Model):

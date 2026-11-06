@@ -1,6 +1,6 @@
 from datetime import datetime, timezone, timedelta
 from typing import Dict, Any, List, Optional
-from backend.models import (
+from models import (
     db,
     User,
     Profile,

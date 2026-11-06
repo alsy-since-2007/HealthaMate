@@ -1,6 +1,6 @@
 import os
 from flask import Blueprint, jsonify, current_app
-from backend.models import db, FoodItem, MonthlyMenu, User
+from models import db, FoodItem, MonthlyMenu, User
 
 health_bp = Blueprint("health", __name__)
 
@@ -22,7 +22,7 @@ def health_check():
     except Exception as e:
         db_status = f"UNHEALTHY: {str(e)}"
 
-    from backend.services.yolo_service import get_yolo_service
+    from services.yolo_service import get_yolo_service
     yolo_srv = get_yolo_service()
     model_info = yolo_srv.get_model_info()
 

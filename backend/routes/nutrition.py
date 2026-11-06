@@ -1,7 +1,7 @@
 from flask import Blueprint, request, jsonify
-from backend.models import FoodItem, NutritionData
-from backend.services.nutrition_service import NutritionService
-from backend.utils.response_helpers import api_response, error_response
+from models import FoodItem, NutritionData
+from services.nutrition_service import NutritionService
+from utils.response_helpers import api_response, error_response
 
 nutrition_bp = Blueprint("nutrition", __name__, url_prefix="/nutrition")
 

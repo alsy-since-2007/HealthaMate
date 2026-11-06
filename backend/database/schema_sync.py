@@ -4,8 +4,8 @@ from typing import Dict, List, Any, Tuple
 from sqlalchemy import inspect, text
 from flask import Flask
 
-from backend.models import db
-from backend.database.seed_data import seed_database
+from models import db
+from database.seed_data import seed_database
 
 logger = logging.getLogger("healthmate.database")
 if not logger.handlers:

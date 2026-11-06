@@ -1,7 +1,7 @@
 import unittest
 import json
-from backend.app import create_app
-from backend.models import db, User
+from app import create_app
+from models import db, User
 
 
 class HealthMateAPITestCase(unittest.TestCase):

@@ -1,8 +1,8 @@
 from flask import Blueprint, request, jsonify
-from backend.models import db, Recommendation, User
-from backend.services.recommendation_service import RecommendationService
-from backend.utils.auth_middleware import optional_jwt
-from backend.utils.response_helpers import api_response, error_response
+from models import db, Recommendation, User
+from services.recommendation_service import RecommendationService
+from utils.auth_middleware import optional_jwt
+from utils.response_helpers import api_response, error_response
 
 recommendations_bp = Blueprint("recommendations", __name__, url_prefix="/recommendations")
 

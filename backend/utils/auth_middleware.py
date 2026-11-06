@@ -3,7 +3,7 @@ from datetime import datetime, timezone, timedelta
 from functools import wraps
 from flask import request, jsonify, current_app
 
-from backend.models import db, User
+from models import db, User
 
 
 def generate_jwt_token(user_id: str, email: str, role: str = 'STUDENT') -> str:

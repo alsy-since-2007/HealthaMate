@@ -1,20 +1,20 @@
 from flask import Flask
-from backend.routes.auth import auth_bp
-from backend.routes.detect import detect_bp
-from backend.routes.nutrition import nutrition_bp
-from backend.routes.menu import menu_bp
-from backend.routes.admin import admin_bp
-from backend.routes.profile import profile_bp
-from backend.routes.history import history_bp
-from backend.routes.recommendations import recommendations_bp
-from backend.routes.health import health_bp
-from backend.routes.analytics import analytics_bp
-from backend.routes.waste import waste_bp
-from backend.routes.gamification import gamification_bp
-from backend.routes.future_menu import future_menu_bp
-from backend.routes.favorites import favorites_bp
-from backend.routes.coach import coach_bp
-from backend.routes.planning import planning_bp
+from routes.auth import auth_bp
+from routes.detect import detect_bp
+from routes.nutrition import nutrition_bp
+from routes.menu import menu_bp
+from routes.admin import admin_bp
+from routes.profile import profile_bp
+from routes.history import history_bp
+from routes.recommendations import recommendations_bp
+from routes.health import health_bp
+from routes.analytics import analytics_bp
+from routes.waste import waste_bp
+from routes.gamification import gamification_bp
+from routes.future_menu import future_menu_bp
+from routes.favorites import favorites_bp
+from routes.coach import coach_bp
+from routes.planning import planning_bp
 
 
 def register_routes(app: Flask) -> None:

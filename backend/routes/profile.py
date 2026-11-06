@@ -1,8 +1,8 @@
 from flask import Blueprint, request, jsonify
-from backend.models import db, User, Profile
-from backend.services.user_profile_service import UserProfileService
-from backend.utils.auth_middleware import optional_jwt
-from backend.utils.response_helpers import api_response, error_response
+from models import db, User, Profile
+from services.user_profile_service import UserProfileService
+from utils.auth_middleware import optional_jwt
+from utils.response_helpers import api_response, error_response
 
 profile_bp = Blueprint("profile", __name__, url_prefix="/profile")
 

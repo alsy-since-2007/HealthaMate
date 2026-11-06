@@ -1,7 +1,7 @@
 from flask import Blueprint, request, jsonify
-from backend.services.future_menu_service import FutureMenuService
-from backend.utils.auth_middleware import optional_jwt
-from backend.utils.response_helpers import api_response, error_response
+from services.future_menu_service import FutureMenuService
+from utils.auth_middleware import optional_jwt
+from utils.response_helpers import api_response, error_response
 
 future_menu_bp = Blueprint("future_menu", __name__, url_prefix="/future-menu")
 

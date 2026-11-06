@@ -1,7 +1,7 @@
 from flask import Blueprint, request, jsonify
-from backend.services.planning_service import PlanningService
-from backend.utils.auth_middleware import optional_jwt
-from backend.utils.response_helpers import api_response, error_response
+from services.planning_service import PlanningService
+from utils.auth_middleware import optional_jwt
+from utils.response_helpers import api_response, error_response
 
 planning_bp = Blueprint("planning", __name__, url_prefix="/planning")
 

@@ -1,6 +1,6 @@
 from datetime import datetime, timezone, timedelta
 from typing import List, Dict, Any, Optional
-from backend.models import (
+from models import (
     db,
     User,
     Profile,
@@ -65,7 +65,7 @@ class RecommendationService:
 
         profile = user.profile
         if not profile:
-            from backend.services.user_profile_service import UserProfileService
+            from services.user_profile_service import UserProfileService
             profile = UserProfileService.get_or_create_profile(user_id)
 
         # 1. Calculate today's consumed macros from meal history

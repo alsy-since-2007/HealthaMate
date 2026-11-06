@@ -1,9 +1,9 @@
 from datetime import datetime, timezone
 from flask import Blueprint, request, jsonify
-from backend.models import db, FavoriteFood, Profile
-from backend.services.user_profile_service import UserProfileService
-from backend.utils.auth_middleware import optional_jwt
-from backend.utils.response_helpers import api_response, error_response
+from models import db, FavoriteFood, Profile
+from services.user_profile_service import UserProfileService
+from utils.auth_middleware import optional_jwt
+from utils.response_helpers import api_response, error_response
 
 favorites_bp = Blueprint("favorites", __name__, url_prefix="/favorites")
 

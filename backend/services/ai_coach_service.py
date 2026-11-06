@@ -2,7 +2,7 @@ import os
 import json
 from datetime import datetime, timezone
 from typing import Dict, Any, List, Optional
-from backend.models import db, AIChatMessage, User, Profile, MonthlyMenu, MenuDay
+from models import db, AIChatMessage, User, Profile, MonthlyMenu, MenuDay
 
 
 class AICoachService:
@@ -21,11 +21,11 @@ class AICoachService:
             return {}
 
         profile = user.profile
-        from backend.services.recommendation_service import RecommendationService
+        from services.recommendation_service import RecommendationService
         tomorrow_dow = RecommendationService.get_tomorrow_day_of_week()
         tomorrow_proteins = RecommendationService.get_upcoming_protein_dishes(tomorrow_dow)
 
-        from backend.models import MealHistory
+        from models import MealHistory
         today_start = datetime.now(timezone.utc).replace(hour=0, minute=0, second=0, microsecond=0)
         today_meals = MealHistory.query.filter(
             MealHistory.user_id == user_id,

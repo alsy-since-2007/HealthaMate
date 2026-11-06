@@ -5,10 +5,10 @@ from datetime import datetime, timezone, timedelta
 from urllib.parse import urlencode, quote
 import requests
 from flask import Blueprint, request, jsonify, current_app, redirect, session
-from backend.models import db, User, Profile, OtpRequest
-from backend.utils.auth_middleware import generate_jwt_token, jwt_required, optional_jwt
-from backend.utils.response_helpers import api_response, error_response
-from backend.services.user_profile_service import UserProfileService
+from models import db, User, Profile, OtpRequest
+from utils.auth_middleware import generate_jwt_token, jwt_required, optional_jwt
+from utils.response_helpers import api_response, error_response
+from services.user_profile_service import UserProfileService
 
 auth_bp = Blueprint("auth", __name__, url_prefix="/auth")
 

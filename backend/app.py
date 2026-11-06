@@ -74,14 +74,14 @@ def create_app(config_name: str = None) -> Flask:
     # 7. Schema Consistency Validation & Migration
     with app.app_context():
         try:
-            from backend.database.schema_sync import sync_database_schema
+            from database.schema_sync import sync_database_schema
             sync_database_schema(app)
         except Exception as seed_err:
             print(f"[HealthMate] Database initialization notice: {seed_err}")
 
         # 8. Load YOLO Inference Service at Backend Startup (best.pt)
         try:
-            from backend.services.yolo_service import get_yolo_service
+            from services.yolo_service import get_yolo_service
             yolo_service = get_yolo_service(model_path=app.config.get("YOLO_MODEL_PATH"))
             app.extensions["yolo_service"] = yolo_service
             info = yolo_service.get_model_info()

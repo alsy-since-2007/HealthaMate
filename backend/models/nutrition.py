@@ -1,6 +1,6 @@
 import uuid
 from datetime import datetime, timezone
-from backend.models import db
+from models import db
 
 
 class NutritionData(db.Model):

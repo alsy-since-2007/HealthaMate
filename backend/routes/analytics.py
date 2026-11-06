@@ -1,10 +1,10 @@
 from datetime import datetime, timezone
 from flask import Blueprint, request, jsonify
-from backend.models import db, User, Profile, HydrationLog, SleepLog, WeightLog, MealHistory, HealthScoreLog
-from backend.services.health_score_engine import HealthScoreEngine
-from backend.services.user_profile_service import UserProfileService
-from backend.utils.auth_middleware import optional_jwt
-from backend.utils.response_helpers import api_response, error_response
+from models import db, User, Profile, HydrationLog, SleepLog, WeightLog, MealHistory, HealthScoreLog
+from services.health_score_engine import HealthScoreEngine
+from services.user_profile_service import UserProfileService
+from utils.auth_middleware import optional_jwt
+from utils.response_helpers import api_response, error_response
 
 analytics_bp = Blueprint("analytics", __name__, url_prefix="/analytics")
 
@@ -234,7 +234,7 @@ def log_weight():
     profile = UserProfileService.get_or_create_profile(request.user.id)
     profile.weight = weight_kg
 
-    from backend.services.health_analysis_service import HealthAnalysisService
+    from services.health_analysis_service import HealthAnalysisService
     metrics = HealthAnalysisService.compute_biometrics_and_targets(
         age=profile.age,
         gender=profile.gender,

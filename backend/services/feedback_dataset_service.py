@@ -7,7 +7,7 @@ from collections import Counter
 from pathlib import Path
 from uuid import uuid4
 
-from backend.models import FeedbackSample
+from models import FeedbackSample
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 DATASET_ROOT = BASE_DIR / "dataset" / "feedback"

@@ -1,5 +1,5 @@
 from typing import List, Dict, Any, Optional
-from backend.services.special_food_rules_service import SpecialFoodRulesService
+from services.special_food_rules_service import SpecialFoodRulesService
 
 
 # Standard IIM Sambalpur 5-Slot Tray Calibration Specifications

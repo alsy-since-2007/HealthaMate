@@ -4,7 +4,7 @@ from datetime import datetime, timezone, timedelta
 from pathlib import Path
 from flask import Flask
 
-from backend.models import (
+from models import (
     db,
     User,
     Profile,
@@ -352,7 +352,7 @@ def seed_database(app: Flask) -> None:
 
 
 if __name__ == "__main__":
-    from backend.app import create_app
+    from app import create_app
     app = create_app()
     seed_database(app)
     print("Database seeding completed.")

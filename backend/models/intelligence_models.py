@@ -1,7 +1,7 @@
 import uuid
 import json
 from datetime import datetime, timezone
-from backend.models import db
+from models import db
 
 
 class HealthScoreLog(db.Model):

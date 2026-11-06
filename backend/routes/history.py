@@ -1,10 +1,10 @@
 from datetime import datetime, timezone
 from flask import Blueprint, request, jsonify
-from backend.models import db, MealHistory, DetectedMeal, FoodItem
-from backend.services.health_analysis_service import HealthAnalysisService
-from backend.services.nutrition_service import NutritionService
-from backend.utils.auth_middleware import jwt_required
-from backend.utils.response_helpers import api_response, error_response
+from models import db, MealHistory, DetectedMeal, FoodItem
+from services.health_analysis_service import HealthAnalysisService
+from services.nutrition_service import NutritionService
+from utils.auth_middleware import jwt_required
+from utils.response_helpers import api_response, error_response
 
 history_bp = Blueprint("history", __name__, url_prefix="/history")
 

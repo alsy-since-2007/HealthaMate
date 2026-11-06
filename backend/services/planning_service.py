@@ -1,6 +1,6 @@
 from datetime import datetime, timezone
 from typing import Dict, Any, List, Optional
-from backend.models import db, User, Profile, MealHistory, MonthlyMenu, MenuDay
+from models import db, User, Profile, MealHistory, MonthlyMenu, MenuDay
 
 
 class PlanningService:

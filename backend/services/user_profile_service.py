@@ -1,5 +1,5 @@
 from typing import Dict, Any, Optional
-from backend.models import (
+from models import (
     db,
     User,
     Profile,
@@ -8,7 +8,7 @@ from backend.models import (
     FoodPreference,
     FavoriteFood,
 )
-from backend.services.health_analysis_service import HealthAnalysisService
+from services.health_analysis_service import HealthAnalysisService
 
 
 class UserProfileService:
