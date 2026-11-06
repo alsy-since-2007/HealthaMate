@@ -1,13 +1,22 @@
 'use client';
 
 import React, { useState } from 'react';
-import { Activity, Mail, ArrowRight, ShieldCheck, AlertCircle, ArrowLeft, UserCheck, Globe } from 'lucide-react';
+import { ArrowLeft, ArrowRight, ShieldCheck, Sparkles } from 'lucide-react';
 import { useAppStore } from '@/lib/store';
-import { ALLOWED_DOMAIN } from '@/lib/auth';
+
+function GoogleLogo() {
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden="true" className="h-5 w-5">
+      <path fill="#EA4335" d="M12 10.2v3.92h5.45c-.23 1.27-.96 2.35-2.05 3.07l3.31 2.57c1.93-1.78 3.04-4.41 3.04-7.56 0-.72-.07-1.41-.2-2.08H12Z" />
+      <path fill="#34A853" d="M12 21.8c2.74 0 5.04-.9 6.72-2.45l-3.31-2.57c-.92.62-2.09.98-3.41.98-2.62 0-4.85-1.77-5.64-4.15H.96v2.66A9.8 9.8 0 0 0 12 21.8Z" />
+      <path fill="#FBBC05" d="M6.36 18.06A5.96 5.96 0 0 1 5.96 15.5V12.84H2.76A9.8 9.8 0 0 0 2 12c0-1.57.38-3.05 1.05-4.35l3.31 2.57A5.99 5.99 0 0 1 6.36 12c0 .77.14 1.5.4 2.2l-.4 3.86Z" />
+      <path fill="#4285F4" d="M12 4.3c1.47 0 2.79.51 3.84 1.51l2.84-2.83A9.8 9.8 0 0 0 12 2a9.8 9.8 0 0 0-8.69 5.33l3.31 2.57A5.98 5.98 0 0 1 12 4.3Z" />
+    </svg>
+  );
+}
 
 export function LoginView() {
-  const { setViewStage, setAuthEmail } = useAppStore();
-  const [email, setEmail] = useState('');
+  const { setViewStage } = useAppStore();
   const [error, setError] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
 
@@ -22,150 +31,64 @@ export function LoginView() {
     }
   }, []);
 
-  const handleSendOtp = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setError(null);
-
-    const clean = email.trim().toLowerCase();
-    if (!clean.endsWith(`@${ALLOWED_DOMAIN}`)) {
-      setError(`Access restricted: Please enter an official @${ALLOWED_DOMAIN} email address.`);
-      return;
-    }
-
-    setIsLoading(true);
-    try {
-      const res = await fetch('/api/auth/send-otp', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email: clean, purpose: 'LOGIN' })
-      });
-      const data = await res.json();
-      if (!data.success) {
-        setError(data.error || 'Failed to send OTP. Please try again.');
-      } else {
-        setAuthEmail(clean);
-        setViewStage('otp');
-      }
-    } catch {
-      setError('Unable to connect to server. Please try again.');
-    } finally {
-      setIsLoading(false);
-    }
-  };
-
   const handleGoogleLogin = () => {
+    setError(null);
+    setIsLoading(true);
     const backendBase = (process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000').replace(/\/$/, '');
     window.location.href = `${backendBase}/auth/google/login`;
   };
 
   return (
-    <div className="min-h-screen bg-[#080c10] text-gray-100 flex flex-col justify-between p-4 sm:p-6 font-sans">
-      {/* Top Header */}
-      <div className="flex items-center justify-between max-w-5xl mx-auto w-full">
+    <div className="min-h-screen bg-[#0b0f13] text-white flex items-center justify-center p-4 sm:p-6">
+      <div className="w-full max-w-md">
         <button
           onClick={() => setViewStage('landing')}
-          className="flex items-center gap-1.5 text-xs text-gray-400 hover:text-white transition-colors cursor-pointer"
+          className="mb-6 inline-flex items-center gap-2 text-sm text-slate-300 hover:text-white transition-colors"
         >
-          <ArrowLeft className="w-3.5 h-3.5" />
-          <span>Back to Home</span>
+          <ArrowLeft className="h-4 w-4" />
+          Back to home
         </button>
 
-        <div className="flex items-center gap-2">
-          <div className="w-6 h-6 rounded-lg bg-emerald-500/10 border border-emerald-500/30 flex items-center justify-center text-emerald-400">
-            <Activity className="w-3.5 h-3.5" />
+        <div className="rounded-2xl border border-white/10 bg-[#111827] p-6 shadow-[0_20px_60px_rgba(2,6,23,0.8)] sm:p-8">
+          <div className="mb-6 flex justify-center">
+            <div className="flex h-12 w-12 items-center justify-center rounded-2xl border border-emerald-500/30 bg-emerald-500/10 text-emerald-300">
+              <ShieldCheck className="h-6 w-6" />
+            </div>
           </div>
-          <span className="font-bold text-sm text-white">HealthMate</span>
-          <span className="text-[10px] font-mono px-1.5 py-0.2 rounded bg-emerald-950 border border-emerald-500/30 text-emerald-300">
-            IIM Sambalpur
-          </span>
-        </div>
-      </div>
 
-      {/* Main Login Card */}
-      <div className="max-w-md mx-auto w-full my-8 space-y-6">
-        <div className="text-center space-y-2">
-          <h1 className="text-2xl sm:text-3xl font-extrabold text-white tracking-tight">
-            Sign In to HealthMate
-          </h1>
-          <p className="text-xs text-gray-400">
-            Enter your official IIM Sambalpur student or faculty email address to receive a secure login code.
-          </p>
-        </div>
+          <div className="mb-6 text-center">
+            <p className="mb-2 text-xs uppercase tracking-[0.24em] text-slate-400">IIM Sambalpur</p>
+            <h1 className="text-2xl font-semibold tracking-tight text-white">Welcome to HealthMate</h1>
+          </div>
 
-        <div className="rounded-2xl bg-[#0c1015] border border-white/10 p-6 sm:p-8 space-y-6 shadow-2xl">
           {error && (
-            <div className="p-3 rounded-xl bg-rose-950/40 border border-rose-500/30 text-xs text-rose-300 flex items-start gap-2">
-              <AlertCircle className="w-4 h-4 text-rose-400 flex-shrink-0 mt-0.5" />
-              <span>{error}</span>
+            <div className="mb-5 rounded-xl border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-xs text-rose-200">
+              {error}
             </div>
           )}
 
-          <div className="space-y-4">
-            <button
-              type="button"
-              onClick={handleGoogleLogin}
-              className="w-full py-3 rounded-xl border border-white/10 bg-white/[0.03] hover:border-emerald-500/50 hover:bg-emerald-500/5 text-white font-medium text-xs transition-all cursor-pointer flex items-center justify-center gap-2"
-            >
-              <Globe className="w-4 h-4 text-emerald-400" />
-              <span>Continue with Google</span>
-            </button>
+          <button
+            type="button"
+            onClick={handleGoogleLogin}
+            disabled={isLoading}
+            className="flex w-full items-center justify-center gap-3 rounded-xl border border-slate-700 bg-white px-4 py-3 text-sm font-medium text-slate-900 transition hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-70"
+          >
+            <GoogleLogo />
+            <span>{isLoading ? 'Redirecting to Google...' : 'Continue with Google'}</span>
+            <ArrowRight className="h-4 w-4" />
+          </button>
 
-            <div className="flex items-center gap-3 text-[10px] uppercase tracking-[0.2em] text-gray-500">
-              <span className="h-px flex-1 bg-white/10" />
-              <span>or use campus email</span>
-              <span className="h-px flex-1 bg-white/10" />
-            </div>
-
-            <form onSubmit={handleSendOtp} className="space-y-4">
-              <div className="space-y-1.5">
-                <label className="text-xs font-medium text-gray-300 block">
-                  Official Campus Email
-                </label>
-                <div className="relative">
-                  <Mail className="w-4 h-4 text-gray-500 absolute left-3.5 top-3.5" />
-                  <input
-                    type="email"
-                    value={email}
-                    onChange={(e) => {
-                      setEmail(e.target.value);
-                      if (error) setError(null);
-                    }}
-                    placeholder="rollnumber@iimsambalpur.ac.in"
-                    className="w-full pl-10 pr-4 py-2.5 rounded-xl bg-white/[0.03] border border-white/10 focus:border-emerald-500 focus:outline-none text-xs text-white placeholder-gray-500 font-mono"
-                    required
-                  />
-                </div>
-                <span className="text-[10px] text-gray-500 font-mono block">
-                  Allowed domain: @{ALLOWED_DOMAIN}
-                </span>
-              </div>
-
-              <button
-                type="submit"
-                disabled={isLoading}
-                className="w-full py-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-black font-semibold text-xs transition-all cursor-pointer flex items-center justify-center gap-2 shadow-sm disabled:opacity-50"
-              >
-                <span>{isLoading ? 'Sending Security Code...' : 'Send Verification OTP'}</span>
-                <ArrowRight className="w-3.5 h-3.5" />
-              </button>
-            </form>
+          <div className="mt-6 flex items-center gap-3 text-[10px] uppercase tracking-[0.2em] text-slate-500">
+            <span className="h-px flex-1 bg-slate-700" />
+            <span>Official sign-in</span>
+            <span className="h-px flex-1 bg-slate-700" />
           </div>
 
-          <div className="text-center pt-2 text-xs text-gray-400">
-            Don&apos;t have an account yet?{' '}
-            <button
-              onClick={() => setViewStage('signup')}
-              className="text-emerald-400 hover:text-emerald-300 font-medium underline underline-offset-4 cursor-pointer"
-            >
-              Create Account
-            </button>
+          <div className="mt-6 flex items-center justify-center gap-2 rounded-xl border border-emerald-500/20 bg-emerald-500/5 px-3 py-2 text-xs text-emerald-200">
+            <Sparkles className="h-4 w-4" />
+            Access restricted to @iimsambalpur.ac.in only
           </div>
         </div>
-      </div>
-
-      {/* Footer Info */}
-      <div className="text-center text-[11px] text-gray-500 font-mono">
-        Secured with Resend OTP Verification &bull; IIM Sambalpur Dining Network
       </div>
     </div>
   );

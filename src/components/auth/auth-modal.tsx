@@ -1,21 +1,8 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
-import {
-  ShieldCheck,
-  Mail,
-  KeyRound,
-  ArrowRight,
-  AlertTriangle,
-  Check,
-  RefreshCw,
-  Sparkles,
-  Lock,
-  X
-} from 'lucide-react';
-import { useAppStore } from '@/lib/store';
-import { ALLOWED_DOMAIN } from '@/lib/auth';
+import React from 'react';
+import { motion } from 'framer-motion';
+import { ArrowRight, ShieldCheck, X } from 'lucide-react';
 
 interface AuthModalProps {
   isOpen: boolean;
@@ -23,223 +10,64 @@ interface AuthModalProps {
   onSuccess?: () => void;
 }
 
+function GoogleLogo() {
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden="true" className="h-5 w-5">
+      <path fill="#EA4335" d="M12 10.2v3.92h5.45c-.23 1.27-.96 2.35-2.05 3.07l3.31 2.57c1.93-1.78 3.04-4.41 3.04-7.56 0-.72-.07-1.41-.2-2.08H12Z" />
+      <path fill="#34A853" d="M12 21.8c2.74 0 5.04-.9 6.72-2.45l-3.31-2.57c-.92.62-2.09.98-3.41.98-2.62 0-4.85-1.77-5.64-4.15H.96v2.66A9.8 9.8 0 0 0 12 21.8Z" />
+      <path fill="#FBBC05" d="M6.36 18.06A5.96 5.96 0 0 1 5.96 15.5V12.84H2.76A9.8 9.8 0 0 0 2 12c0-1.57.38-3.05 1.05-4.35l3.31 2.57A5.99 5.99 0 0 1 6.36 12c0 .77.14 1.5.4 2.2l-.4 3.86Z" />
+      <path fill="#4285F4" d="M12 4.3c1.47 0 2.79.51 3.84 1.51l2.84-2.83A9.8 9.8 0 0 0 12 2a9.8 9.8 0 0 0-8.69 5.33l3.31 2.57A5.98 5.98 0 0 1 12 4.3Z" />
+    </svg>
+  );
+}
+
 export function AuthModal({ isOpen, onClose, onSuccess }: AuthModalProps) {
-  const { setCurrentUser } = useAppStore();
-  const [step, setStep] = useState<'EMAIL' | 'OTP'>('EMAIL');
-  const [email, setEmail] = useState('bsdsai25alsriy@iimsambalpur.ac.in');
-  const [otpCode, setOtpCode] = useState('');
-  const [errorMessage, setErrorMessage] = useState<string | null>(null);
-  const [isLoading, setIsLoading] = useState(false);
-  const [resendCooldown, setResendCooldown] = useState(0);
-
-  useEffect(() => {
-    let timer: NodeJS.Timeout;
-    if (resendCooldown > 0) {
-      timer = setTimeout(() => setResendCooldown(c => c - 1), 1000);
-    }
-    return () => clearTimeout(timer);
-  }, [resendCooldown]);
-
   if (!isOpen) return null;
 
-  const handleSendOtp = async (e?: React.FormEvent) => {
-    if (e) e.preventDefault();
-    setErrorMessage(null);
-
-    // Validate domain
-    const clean = email.trim().toLowerCase();
-    if (!clean.endsWith(`@${ALLOWED_DOMAIN}`)) {
-      setErrorMessage(`Access denied: Only official @${ALLOWED_DOMAIN} email accounts are permitted.`);
-      return;
-    }
-
-    setIsLoading(true);
-    try {
-      const res = await fetch('/api/auth/send-otp', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email: clean })
-      });
-      const data = await res.json();
-      if (!data.success) {
-        setErrorMessage(data.error || 'Unable to connect to server. Please try again.');
-        if (data.cooldownSeconds) setResendCooldown(data.cooldownSeconds);
-      } else {
-        setStep('OTP');
-        setResendCooldown(60);
-      }
-    } catch (err: any) {
-      setErrorMessage('Unable to connect to server. Please try again.');
-    } finally {
-      setIsLoading(false);
-    }
-  };
-
-  const handleVerifyOtp = async (e?: React.FormEvent) => {
-    if (e) e.preventDefault();
-    setErrorMessage(null);
-
-    if (otpCode.length < 6) {
-      setErrorMessage('Please enter the full 6-digit verification code.');
-      return;
-    }
-
-    setIsLoading(true);
-    try {
-      const res = await fetch('/api/auth/verify-otp', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email: email.trim().toLowerCase(), code: otpCode })
-      });
-      const data = await res.json();
-      if (!data.success) {
-        setErrorMessage(data.error || 'Verification code incorrect.');
-      } else {
-        setCurrentUser(data.user, data.sessionToken || data.token);
-        onClose();
-        if (onSuccess) onSuccess();
-      }
-    } catch (err: any) {
-      setErrorMessage('Unable to connect to server. Please try again.');
-    } finally {
-      setIsLoading(false);
-    }
+  const handleGoogleLogin = () => {
+    const backendBase = (process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000').replace(/\/$/, '');
+    window.location.href = `${backendBase}/auth/google/login`;
+    onClose();
+    if (onSuccess) onSuccess();
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm">
       <motion.div
-        initial={{ scale: 0.95, opacity: 0 }}
-        animate={{ scale: 1, opacity: 1 }}
-        exit={{ scale: 0.95, opacity: 0 }}
-        className="bg-[#0b1015] border border-white/10 rounded-3xl max-w-md w-full p-6 sm:p-8 text-white shadow-2xl space-y-6 relative overflow-hidden"
+        initial={{ opacity: 0, y: 8, scale: 0.98 }}
+        animate={{ opacity: 1, y: 0, scale: 1 }}
+        exit={{ opacity: 0, y: 10, scale: 0.98 }}
+        className="relative w-full max-w-md rounded-2xl border border-white/10 bg-[#111827] p-6 shadow-[0_20px_60px_rgba(2,6,23,0.8)]"
       >
         <button
+          type="button"
           onClick={onClose}
-          className="absolute top-5 right-5 text-gray-400 hover:text-white"
+          className="absolute right-4 top-4 rounded-full p-1.5 text-slate-400 transition hover:bg-white/5 hover:text-white"
+          aria-label="Close sign in"
         >
-          <X className="w-5 h-5" />
+          <X className="h-4 w-4" />
         </button>
 
-        {/* Brand Header */}
-        <div className="text-center space-y-2">
-          <div className="w-12 h-12 rounded-2xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 flex items-center justify-center mx-auto shadow-inner">
-            <Lock className="w-6 h-6" />
+        <div className="mb-6 flex justify-center">
+          <div className="flex h-12 w-12 items-center justify-center rounded-2xl border border-emerald-500/30 bg-emerald-500/10 text-emerald-300">
+            <ShieldCheck className="h-6 w-6" />
           </div>
-          <h3 className="text-xl font-bold tracking-tight text-white">
-            {step === 'EMAIL' ? 'IIM Sambalpur Sign In' : 'Enter One-Time Password'}
-          </h3>
-          <p className="text-xs text-gray-400">
-            {step === 'EMAIL'
-              ? 'Authorized authentication restricted to @iimsambalpur.ac.in credentials.'
-              : `A 6-digit security code was dispatched to ${email}. Valid for 10 mins.`}
-          </p>
         </div>
 
-        {/* Error Alert */}
-        <AnimatePresence>
-          {errorMessage && (
-            <motion.div
-              initial={{ opacity: 0, y: -5 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -5 }}
-              className="p-3 rounded-xl bg-rose-500/15 border border-rose-500/30 text-rose-300 text-xs flex items-start gap-2"
-            >
-              <AlertTriangle className="w-4 h-4 text-rose-400 flex-shrink-0 mt-0.5" />
-              <span>{errorMessage}</span>
-            </motion.div>
-          )}
-        </AnimatePresence>
+        <div className="mb-5 text-center">
+          <p className="mb-2 text-[10px] uppercase tracking-[0.24em] text-slate-400">IIM Sambalpur</p>
+          <h3 className="text-2xl font-semibold tracking-tight text-white">Sign in to HealthMate</h3>
+        </div>
 
-        {/* STEP 1: Enter Email */}
-        {step === 'EMAIL' && (
-          <form onSubmit={handleSendOtp} className="space-y-4">
-            <div>
-              <label className="text-xs font-semibold text-gray-300 block mb-1.5">
-                Official Campus Email
-              </label>
-              <div className="relative">
-                <Mail className="w-4 h-4 text-gray-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
-                <input
-                  type="email"
-                  required
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  placeholder="rollnumber@iimsambalpur.ac.in"
-                  className="w-full bg-white/5 border border-white/10 rounded-xl pl-10 pr-4 py-2.5 text-xs text-white placeholder-gray-500 focus:outline-none focus:border-emerald-500 font-mono"
-                />
-              </div>
-              <span className="text-[10px] text-gray-400 mt-1 block">
-                Permitted domain: <code className="text-emerald-400">@{ALLOWED_DOMAIN}</code>
-              </span>
-            </div>
-
-            <button
-              type="submit"
-              disabled={isLoading}
-              className="w-full py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-black font-bold text-xs flex items-center justify-center gap-1.5 transition-all cursor-pointer shadow-lg shadow-emerald-500/20"
-            >
-              <span>{isLoading ? 'Verifying Campus ID...' : 'Send Verification OTP'}</span>
-              <ArrowRight className="w-4 h-4" />
-            </button>
-          </form>
-        )}
-
-        {/* STEP 2: Enter OTP */}
-        {step === 'OTP' && (
-          <form onSubmit={handleVerifyOtp} className="space-y-4">
-            <div>
-              <label className="text-xs font-semibold text-gray-300 block mb-1.5">
-                6-Digit Security Code
-              </label>
-              <div className="relative">
-                <KeyRound className="w-4 h-4 text-gray-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
-                <input
-                  type="text"
-                  maxLength={6}
-                  required
-                  autoFocus
-                  value={otpCode}
-                  onChange={(e) => setOtpCode(e.target.value.replace(/\D/g, ''))}
-                  placeholder="123456"
-                  className="w-full bg-white/5 border border-white/10 rounded-xl pl-10 pr-4 py-2.5 text-center text-base tracking-[0.3em] font-mono text-white placeholder-gray-500 focus:outline-none focus:border-emerald-500"
-                />
-              </div>
-            </div>
-
-            <button
-              type="submit"
-              disabled={isLoading}
-              className="w-full py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-black font-bold text-xs flex items-center justify-center gap-1.5 transition-all cursor-pointer shadow-lg shadow-emerald-500/20"
-            >
-              <span>{isLoading ? 'Authenticating...' : 'Verify OTP & Access'}</span>
-              <Check className="w-4 h-4" />
-            </button>
-
-            <div className="flex items-center justify-between text-xs pt-1">
-              <button
-                type="button"
-                onClick={() => setStep('EMAIL')}
-                className="text-gray-400 hover:text-white transition-colors"
-              >
-                Change Email
-              </button>
-
-              <button
-                type="button"
-                disabled={resendCooldown > 0 || isLoading}
-                onClick={() => handleSendOtp()}
-                className={`flex items-center gap-1 ${
-                  resendCooldown > 0 ? 'text-gray-500 cursor-not-allowed' : 'text-emerald-400 hover:underline cursor-pointer'
-                }`}
-              >
-                <RefreshCw className={`w-3 h-3 ${isLoading ? 'animate-spin' : ''}`} />
-                <span>{resendCooldown > 0 ? `Resend (${resendCooldown}s)` : 'Resend Code'}</span>
-              </button>
-            </div>
-          </form>
-        )}
-
+        <button
+          type="button"
+          onClick={handleGoogleLogin}
+          className="flex w-full items-center justify-center gap-3 rounded-xl border border-slate-700 bg-white px-4 py-3 text-sm font-medium text-slate-900 transition hover:bg-slate-100"
+        >
+          <GoogleLogo />
+          <span>Continue with Google</span>
+          <ArrowRight className="h-4 w-4" />
+        </button>
       </motion.div>
     </div>
   );

@@ -23,8 +23,6 @@ from models.intelligence_models import (
     Achievement,
     AIChatMessage,
 )
-from models.otp import OtpRequest
-
 __all__ = [
     "db",
     "User",
@@ -53,5 +51,4 @@ __all__ = [
     "UserStreak",
     "Achievement",
     "AIChatMessage",
-    "OtpRequest",
 ]

@@ -166,7 +166,7 @@ export function CookieBanner() {
                   <div>
                     <span className="font-semibold text-white block">Strictly Necessary Cookies</span>
                     <span className="text-gray-400 text-[11px] block mt-0.5">
-                      Required for secure @iimsambalpur.ac.in session verification, OTP auth, and tray database integrity. Always active.
+                      Required for secure @iimsambalpur.ac.in session verification and tray database integrity. Always active.
                     </span>
                   </div>
                   <span className="text-[11px] font-mono text-emerald-400 bg-emerald-950/80 px-2 py-0.5 rounded border border-emerald-500/20">

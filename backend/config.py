@@ -26,12 +26,6 @@ class Config:
     JWT_SECRET_KEY = os.getenv("JWT_SECRET_KEY", "healthmate_jwt_secret_token_2026")
     JWT_EXPIRATION_HOURS = int(os.getenv("JWT_EXPIRATION_HOURS", 72))
 
-    # OTP / Email Configuration
-    RESEND_API_KEY = os.getenv("RESEND_API_KEY", "")
-    OTP_FROM_EMAIL = os.getenv("OTP_FROM_EMAIL", "")
-    OTP_EXPIRY_MINUTES = int(os.getenv("OTP_EXPIRY_MINUTES", 5))
-    OTP_RESEND_COOLDOWN_SECONDS = int(os.getenv("OTP_RESEND_COOLDOWN_SECONDS", 60))
-    
     # CORS Configuration
     configured_origins = os.getenv("CORS_ORIGINS", "")
     CORS_ORIGINS = [

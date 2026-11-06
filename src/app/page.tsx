@@ -7,8 +7,6 @@ import { SplashScreen } from '@/components/splash-screen';
 import { CookieBanner } from '@/components/cookie-banner';
 import { LandingPage } from '@/components/landing/landing-page';
 import { LoginView } from '@/components/auth/login-view';
-import { SignUpView } from '@/components/auth/signup-view';
-import { OtpVerifyView } from '@/components/auth/otp-verify-view';
 import { Navbar } from '@/components/navbar';
 import { Sidebar } from '@/components/sidebar';
 import { MobileNav } from '@/components/mobile-nav';
@@ -118,17 +116,7 @@ export default function HealthMateApp() {
     return <LoginView />;
   }
 
-  // 3. STAGE: DEDICATED CREATE ACCOUNT
-  if (viewStage === 'signup') {
-    return <SignUpView />;
-  }
-
-  // 4. STAGE: DEDICATED OTP VERIFICATION
-  if (viewStage === 'otp') {
-    return <OtpVerifyView />;
-  }
-
-  // 5. STAGE: ONBOARDING WIZARD
+  // 3. STAGE: ONBOARDING WIZARD
   if (viewStage === 'onboarding') {
     return <OnboardingWizard onComplete={() => setViewStage('app')} />;
   }

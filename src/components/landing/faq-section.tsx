@@ -30,7 +30,7 @@ export function FaqSection() {
     {
       question: 'How is student data protected?',
       answer:
-        'Student data privacy is built into the architecture. Access is strictly restricted to verified @iimsambalpur.ac.in institutional accounts via OTP authentication. Biometric profiles and meal logs are stored securely with granular consent preferences. Individual health information is never shared publicly or sold; only anonymized, aggregate dietary trends are accessible to the Mess Committee for meal planning and food wastage reduction.'
+        'Student data privacy is built into the architecture. Access is strictly restricted to verified @iimsambalpur.ac.in institutional Google accounts. Biometric profiles and meal logs are stored securely with granular consent preferences. Individual health information is never shared publicly or sold; only anonymized, aggregate dietary trends are accessible to the Mess Committee for meal planning and food wastage reduction.'
     }
   ];
 

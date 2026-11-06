@@ -96,10 +96,10 @@ export function LandingNavbar() {
           </button>
 
           <button
-            onClick={() => setViewStage('signup')}
+            onClick={() => setViewStage('login')}
             className="px-3.5 py-1.5 rounded-xl text-xs font-semibold bg-[var(--primary)] hover:brightness-110 text-white transition-all cursor-pointer shadow-[0_10px_20px_rgba(59,130,246,0.25)]"
           >
-            Create Account
+            Continue with Google
           </button>
         </div>
 
@@ -152,11 +152,11 @@ export function LandingNavbar() {
               <button
                 onClick={() => {
                   setMobileMenuOpen(false);
-                  setViewStage('signup');
+                  setViewStage('login');
                 }}
                 className="py-2 rounded-xl text-xs font-semibold bg-[var(--primary)] text-white text-center"
               >
-                Create Account
+                Continue with Google
               </button>
             </div>
           </div>

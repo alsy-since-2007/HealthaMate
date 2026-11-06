@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 import { User, Profile, MealUploadRecord, DetectedFoodPrediction, ConsentPreferences } from './types';
 
-export type ViewStage = 'landing' | 'login' | 'signup' | 'otp' | 'onboarding' | 'app';
+export type ViewStage = 'landing' | 'login' | 'onboarding' | 'app';
 
 const STORAGE_KEYS = {
   token: 'healthmate_token',
@@ -45,7 +45,7 @@ const getPersistedViewStage = (): ViewStage => {
   const savedStage = localStorage.getItem(STORAGE_KEYS.viewStage);
   if (!savedStage || savedStage === 'undefined') return 'landing';
   const parsed = JSON.parse(savedStage) as ViewStage;
-  return parsed && ['landing', 'login', 'signup', 'otp', 'onboarding', 'app'].includes(parsed) ? parsed : 'landing';
+  return parsed && ['landing', 'login', 'onboarding', 'app'].includes(parsed) ? parsed : 'landing';
 };
 
 interface AppState {

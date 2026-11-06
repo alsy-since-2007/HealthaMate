@@ -65,10 +65,8 @@ def root_info():
         "endpoints": {
             "health": "GET /health",
             "auth": {
-                "signup": "POST /auth/signup",
-                "login": "POST /auth/login",
-                "sendOtp": "POST /auth/send-otp",
-                "verifyOtp": "POST /auth/verify-otp",
+                "googleLogin": "GET /auth/google/login",
+                "googleCallback": "GET /auth/google/callback",
                 "me": "GET /auth/me",
             },
             "detection": {

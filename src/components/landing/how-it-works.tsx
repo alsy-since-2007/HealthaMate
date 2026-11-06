@@ -123,10 +123,10 @@ export function HowItWorksSection() {
               Live Demo
             </button>
             <button
-              onClick={() => setViewStage('signup')}
+              onClick={() => setViewStage('login')}
               className="px-4 py-2 rounded-xl text-xs font-semibold bg-emerald-500 hover:bg-emerald-400 text-black cursor-pointer shadow-sm"
             >
-              Get Started
+              Continue with Google
             </button>
           </div>
         </div>
