@@ -18,7 +18,22 @@ export function validateIIMSEmail(email: string): { valid: boolean; reason?: str
   return { valid: true };
 }
 
-export function getGoogleAuthUrl(baseUrl: string): string {
-  const backendBase = (baseUrl || 'http://localhost:5000').replace(/\/$/, '');
+export function getBackendBaseUrl(): string {
+  const configuredBase = (process.env.NEXT_PUBLIC_BACKEND_URL || '').trim();
+  const cleanBase = configuredBase.replace(/\/+$/, '');
+
+  if (!cleanBase) {
+    return '';
+  }
+
+  return /^https?:\/\//i.test(cleanBase) ? cleanBase : `https://${cleanBase}`;
+}
+
+export function getGoogleAuthUrl(): string {
+  const backendBase = getBackendBaseUrl();
+  if (!backendBase) {
+    throw new Error('Backend URL not configured');
+  }
+
   return `${backendBase}/auth/google/login`;
 }

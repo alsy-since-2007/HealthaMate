@@ -1,8 +1,9 @@
-'use client';
+﻿'use client';
 
 import React, { useState } from 'react';
 import { ArrowLeft, ArrowRight, ShieldCheck, Sparkles } from 'lucide-react';
 import { useAppStore } from '@/lib/store';
+import { getGoogleAuthUrl } from '@/lib/auth';
 
 function GoogleLogo() {
   return (
@@ -23,8 +24,12 @@ export function LoginView() {
   React.useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const authError = params.get('auth_error');
+    const storedAuthError = window.localStorage.getItem('healthmate_auth_error');
+    if (authError || storedAuthError) {
+      setError(authError ? decodeURIComponent(authError) : storedAuthError);
+      window.localStorage.removeItem('healthmate_auth_error');
+    }
     if (authError) {
-      setError(decodeURIComponent(authError));
       const url = new URL(window.location.href);
       url.searchParams.delete('auth_error');
       window.history.replaceState({}, '', url.toString());
@@ -33,9 +38,14 @@ export function LoginView() {
 
   const handleGoogleLogin = () => {
     setError(null);
-    setIsLoading(true);
-    const backendBase = (process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000').replace(/\/$/, '');
-    window.location.href = `${backendBase}/auth/google/login`;
+    try {
+      const authUrl = getGoogleAuthUrl();
+      setIsLoading(true);
+      window.location.assign(authUrl);
+    } catch (loginError) {
+      setIsLoading(false);
+      setError(loginError instanceof Error ? loginError.message : 'Unable to start Google sign-in.');
+    }
   };
 
   return (

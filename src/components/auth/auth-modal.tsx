@@ -1,8 +1,9 @@
-'use client';
+﻿'use client';
 
-import React from 'react';
+import React, { useState } from 'react';
 import { motion } from 'framer-motion';
 import { ArrowRight, ShieldCheck, X } from 'lucide-react';
+import { getGoogleAuthUrl } from '@/lib/auth';
 
 interface AuthModalProps {
   isOpen: boolean;
@@ -22,13 +23,19 @@ function GoogleLogo() {
 }
 
 export function AuthModal({ isOpen, onClose, onSuccess }: AuthModalProps) {
+  const [error, setError] = useState<string | null>(null);
   if (!isOpen) return null;
 
   const handleGoogleLogin = () => {
-    const backendBase = (process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000').replace(/\/$/, '');
-    window.location.href = `${backendBase}/auth/google/login`;
-    onClose();
-    if (onSuccess) onSuccess();
+    setError(null);
+    try {
+      const authUrl = getGoogleAuthUrl();
+      window.location.assign(authUrl);
+      onClose();
+      if (onSuccess) onSuccess();
+    } catch (loginError) {
+      setError(loginError instanceof Error ? loginError.message : 'Unable to start Google sign-in.');
+    }
   };
 
   return (
@@ -58,6 +65,12 @@ export function AuthModal({ isOpen, onClose, onSuccess }: AuthModalProps) {
           <p className="mb-2 text-[10px] uppercase tracking-[0.24em] text-slate-400">IIM Sambalpur</p>
           <h3 className="text-2xl font-semibold tracking-tight text-white">Sign in to HealthMate</h3>
         </div>
+
+        {error && (
+          <div className="mb-5 rounded-xl border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-xs text-rose-200">
+            {error}
+          </div>
+        )}
 
         <button
           type="button"

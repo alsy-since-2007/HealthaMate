@@ -44,29 +44,38 @@ export default function HealthMateApp() {
     }
 
     if (tokenParam && authSource === 'google') {
-      const backendUrl = (process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000').replace(/\/$/, '');
-      fetch(`${backendUrl}/auth/me`, {
-        headers: {
-          Authorization: `Bearer ${tokenParam}`
-        }
-      })
-        .then((response) => response.json())
-        .then((data) => {
-          if (data?.success && data?.data?.user) {
-            setCurrentUser(data.data.user, tokenParam);
-            setViewStage('app');
+      const backendUrl = (process.env.NEXT_PUBLIC_API_URL || '').replace(/\/+$/, '');
+      const clearAuthParams = () => {
+        const url = new URL(window.location.href);
+        url.searchParams.delete('token');
+        url.searchParams.delete('auth');
+        url.searchParams.delete('auth_error');
+        window.history.replaceState({}, '', url.toString());
+      };
+
+      if (!backendUrl) {
+        setCurrentUser(null);
+        setViewStage('login');
+        window.localStorage.setItem('healthmate_auth_error', 'Unable to complete sign-in because the backend URL is not configured.');
+        clearAuthParams();
+      } else {
+        fetch(`${backendUrl}/auth/me`, {
+          headers: {
+            Authorization: `Bearer ${tokenParam}`
           }
         })
-        .catch(() => {
-          setCurrentUser(null, tokenParam);
-        })
-        .finally(() => {
-          const url = new URL(window.location.href);
-          url.searchParams.delete('token');
-          url.searchParams.delete('auth');
-          url.searchParams.delete('auth_error');
-          window.history.replaceState({}, '', url.toString());
-        });
+          .then((response) => response.json())
+          .then((data) => {
+            if (data?.success && data?.data?.user) {
+              setCurrentUser(data.data.user, tokenParam);
+              setViewStage('app');
+            }
+          })
+          .catch(() => {
+            setCurrentUser(null, tokenParam);
+          })
+          .finally(clearAuthParams);
+      }
     }
   }, [hydrate, setCurrentUser, setViewStage]);
   const [isScanModalOpen, setIsScanModalOpen] = useState(false);
