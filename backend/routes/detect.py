@@ -20,8 +20,8 @@ from utils.response_helpers import api_response, error_response
 
 detect_bp = Blueprint("detect", __name__, url_prefix="/detect")
 
-# Initialize services
-yolo_engine = get_yolo_service()
+# Initialize services lazily to avoid startup crashes when YOLO/OpenCV are unavailable.
+yolo_engine = None
 segmentation_engine = SegmentationService()
 depth_engine = DepthEstimationService()
 
@@ -208,6 +208,11 @@ def detect_food_pipeline():
         day_of_week = day_of_week.upper()
 
     try:
+        global yolo_engine
+        yolo_engine = get_yolo_service()
+        if yolo_engine is None:
+            return jsonify({"success": False, "error": "YOLO model unavailable"}), 503
+
         # =========================================================
         # STAGE 1: FOOD DETECTION ENGINE (YOLO)
         # =========================================================

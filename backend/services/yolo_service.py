@@ -52,7 +52,24 @@ class YOLOService:
         self.names: Dict[int, str] = {}
         self.classes_count: int = 0
         self.is_loaded: bool = False
+        self.model_loaded: bool = False
         self._initialize_model()
+
+    def _ensure_model_ready(self) -> bool:
+        """Lazy guard for YOLO availability. Returns False without crashing startup if the runtime is missing OpenCV/Ultralytics."""
+        if self.model_loaded and self.model is not None:
+            return True
+
+        try:
+            self._initialize_model()
+        except Exception as exc:  # pragma: no cover - defensive guard
+            logger.error(f"YOLO readiness check failed: {exc}")
+            self.model = None
+            self.model_loaded = False
+            self.is_loaded = False
+            return False
+
+        return self.model_loaded and self.model is not None
 
     def _resolve_model_path(self, explicit_path: Optional[str] = None) -> str:
         """Resolve the path to best.pt by checking configured and candidate locations."""
@@ -100,6 +117,7 @@ class YOLOService:
             logger.info("USE_MOCK_YOLO is set to true. Bypassing live model weight loading.")
             self.model = None
             self.is_loaded = False
+            self.model_loaded = False
             return
 
         try:
@@ -108,10 +126,18 @@ class YOLOService:
             logger.error(
                 "ultralytics is not installed. Install dependencies with: py -3 -m pip install -r backend/requirements.txt"
             )
-            raise RuntimeError("ultralytics dependency is missing from the runtime environment.") from exc
+            self.model = None
+            self.model_loaded = False
+            self.is_loaded = False
+            logger.exception("YOLO model initialization failed: ultralytics import error")
+            return
         except Exception as exc:  # pragma: no cover - defensive import failure path
             logger.error(f"Failed to import ultralytics: {exc}")
-            raise RuntimeError(f"YOLO import failed: {exc}") from exc
+            self.model = None
+            self.model_loaded = False
+            self.is_loaded = False
+            logger.exception("YOLO model initialization failed: ultralytics import exception")
+            return
 
         try:
             model_path = Path(self.model_path)
@@ -121,6 +147,7 @@ class YOLOService:
                 self.names = self.model.names if hasattr(self.model, "names") else {}
                 self.classes_count = len(self.names)
                 self.is_loaded = True
+                self.model_loaded = True
 
                 # Warm-up pass to eliminate initial request latency
                 dummy = np.zeros((640, 640, 3), dtype=np.uint8)
@@ -134,16 +161,20 @@ class YOLOService:
                 )
                 self.model = None
                 self.is_loaded = False
+                self.model_loaded = False
         except Exception as e:
             logger.error(f"Failed to load YOLO model: {e}. Fallback to calibrated simulation.")
             self.model = None
             self.is_loaded = False
+            self.model_loaded = False
+            logger.exception("YOLO model initialization failed")
 
     def get_model_info(self) -> Dict[str, Any]:
         """Return operational metadata about the loaded model."""
         return {
             "modelPath": self.model_path,
             "isLoaded": self.is_loaded,
+            "modelLoaded": self.model_loaded,
             "classesCount": self.classes_count,
             "classes": self.names,
             "architecture": "YOLOv8-HealthMate-V1",
@@ -253,6 +284,18 @@ class YOLOService:
                 - modelStatus: 'LOADED_BEST_PT' or 'CALIBRATED_FALLBACK'.
                 - inferenceTimeMs: float execution time.
         """
+        if not self.model_loaded and not self._ensure_model_ready():
+            logger.error("YOLO model unavailable: returning graceful failure payload.")
+            return {
+                "success": False,
+                "error": "YOLO model unavailable",
+                "foods": [],
+                "detections": [],
+                "pipeline": "YOLO-HealthMate-V1",
+                "modelStatus": "UNAVAILABLE",
+                "inferenceTimeMs": 0,
+            }
+
         start_time = time.time()
         img, img_w, img_h = self._load_image(image_source)
 
@@ -523,7 +566,7 @@ class YOLOService:
         self,
         image_source: Any = None,
         conf_threshold: float = 0.20,
-    ) -> List[Dict[str, Any]]:
+    ) -> Union[List[Dict[str, Any]], Dict[str, Any]]:
         """Run YOLO inference and return direct list of detections with detectedClass, confidence, and boundingBox.
         
         Returns:
@@ -538,16 +581,30 @@ class YOLOService:
                 - boxId: str
         """
         res = self.detect_food_classes(image_source=image_source, confidence_threshold=conf_threshold)
+        if not res.get("success", True):
+            return {"success": False, "error": "YOLO model unavailable"}
         return res.get("detections", [])
 
 
 _yolo_instance: Optional[YOLOService] = None
 
 
-def get_yolo_service(model_path: Optional[str] = None) -> YOLOService:
-    """Retrieve or initialize the global singleton instance of YOLOService."""
+def get_yolo_service(model_path: Optional[str] = None) -> Optional[YOLOService]:
+    """Retrieve or initialize the global singleton instance of YOLOService without crashing during startup."""
     global _yolo_instance
     if _yolo_instance is None:
-        _yolo_instance = YOLOService(model_path=model_path)
+        try:
+            _yolo_instance = YOLOService(model_path=model_path)
+        except Exception as exc:  # pragma: no cover - defensive guard
+            logger.error(f"YOLO startup guard failed: {exc}")
+            _yolo_instance = None
+            return None
+    if _yolo_instance is not None and getattr(_yolo_instance, "model_loaded", False) is False:
+        try:
+            _yolo_instance._ensure_model_ready()
+        except Exception as exc:  # pragma: no cover - defensive guard
+            logger.error(f"YOLO lazy initialization failed: {exc}")
+            _yolo_instance = None
+            return None
     return _yolo_instance
 

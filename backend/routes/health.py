@@ -24,7 +24,7 @@ def health_check():
 
     from services.yolo_service import get_yolo_service
     yolo_srv = get_yolo_service()
-    model_info = yolo_srv.get_model_info()
+    model_info = yolo_srv.get_model_info() if yolo_srv is not None else {"isLoaded": False, "modelPath": "unavailable", "classesCount": 0, "architecture": "YOLOv8-HealthMate-V1"}
 
     return jsonify({
         "status": "UP" if "HEALTHY" in db_status else "DEGRADED",

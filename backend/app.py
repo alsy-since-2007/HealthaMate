@@ -84,11 +84,14 @@ def create_app(config_name: str = None) -> Flask:
             from services.yolo_service import get_yolo_service
             yolo_service = get_yolo_service(model_path=app.config.get("YOLO_MODEL_PATH"))
             app.extensions["yolo_service"] = yolo_service
-            info = yolo_service.get_model_info()
-            if info["isLoaded"]:
-                print(f"[HealthMate] YOLO Inference Engine LOADED at startup: {info.get('classesCount')} classes from {info.get('modelPath')}")
+            if yolo_service is not None:
+                info = yolo_service.get_model_info()
+                if info["isLoaded"]:
+                    print(f"[HealthMate] YOLO Inference Engine LOADED at startup: {info.get('classesCount')} classes from {info.get('modelPath')}")
+                else:
+                    print(f"[HealthMate] YOLO Inference Engine running with calibrated fallback ({info.get('modelPath')})")
             else:
-                print(f"[HealthMate] YOLO Inference Engine running with calibrated fallback ({info.get('modelPath')})")
+                print("[HealthMate] YOLO Inference Engine unavailable; app startup continues in degraded mode.")
         except Exception as yolo_err:
             print(f"[HealthMate] YOLO Model Startup Notice: {yolo_err}")
 
