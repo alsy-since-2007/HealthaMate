@@ -27,7 +27,7 @@ export function SplashScreen() {
         initial={{ opacity: 1 }}
         exit={{ opacity: 0, scale: 1.03 }}
         transition={{ duration: 0.6, ease: [0.16, 1, 0.3, 1] }}
-        className="fixed inset-0 z-50 flex flex-col items-center justify-center bg-[#070a0d] text-white selection:bg-emerald-500 selection:text-black overflow-hidden"
+        className="fixed inset-0 z-50 flex flex-col items-center justify-center bg-card text-foreground selection:bg-emerald-500 selection:text-black overflow-hidden"
       >
         {/* Ambient background particles and glowing orbs */}
         <div className="absolute inset-0 overflow-hidden pointer-events-none">
@@ -66,7 +66,7 @@ export function SplashScreen() {
             initial={{ opacity: 0, y: 10 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ delay: 0.3, duration: 0.6 }}
-            className="text-3xl font-extrabold tracking-tight text-white flex items-center gap-2"
+            className="text-3xl font-extrabold tracking-tight text-foreground flex items-center gap-2"
           >
             HealthMate
             <span className="text-xs px-2 py-0.5 rounded-full bg-emerald-950/80 border border-emerald-500/30 text-emerald-300 font-mono font-medium">
@@ -79,7 +79,7 @@ export function SplashScreen() {
             initial={{ opacity: 0, y: 8 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ delay: 0.5, duration: 0.5 }}
-            className="mt-2 text-sm text-gray-300 font-medium"
+            className="mt-2 text-sm text-theme-secondary font-medium"
           >
             AI-Powered Personalized Nutrition Intelligence
           </motion.p>
@@ -88,7 +88,7 @@ export function SplashScreen() {
             initial={{ opacity: 0 }}
             animate={{ opacity: 0.75 }}
             transition={{ delay: 0.7, duration: 0.5 }}
-            className="mt-1 text-xs text-gray-400 tracking-wide uppercase font-semibold"
+            className="mt-1 text-xs text-muted-foreground tracking-wide uppercase font-semibold"
           >
             Know Your Tray &bull; Know Your Health
           </motion.p>

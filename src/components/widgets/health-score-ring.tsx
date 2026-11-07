@@ -48,9 +48,9 @@ export function HealthScoreRing({
   const currentColors = colorGradients[colorScheme];
 
   return (
-    <div className="relative p-5 rounded-2xl bg-white/[0.02] border border-white/5 hover:border-white/10 transition-all flex items-center justify-between gap-4 group">
+    <div className="relative p-5 rounded-2xl bg-muted border border-border hover:border-border transition-all flex items-center justify-between gap-4 group">
       <div>
-        <div className="flex items-center gap-1.5 text-xs text-gray-400 mb-1">
+        <div className="flex items-center gap-1.5 text-xs text-muted-foreground mb-1">
           <Activity className="w-3.5 h-3.5 text-emerald-400" />
           <span className="font-medium tracking-wide uppercase">{title}</span>
         </div>
@@ -58,9 +58,9 @@ export function HealthScoreRing({
           <span className={`text-3xl font-extrabold tracking-tight ${currentColors.text}`}>
             {score}
           </span>
-          <span className="text-xs text-gray-400 font-mono">/100</span>
+          <span className="text-xs text-muted-foreground font-mono">/100</span>
         </div>
-        <p className="text-xs text-gray-400 mt-1.5 flex items-center gap-1 font-medium">
+        <p className="text-xs text-muted-foreground mt-1.5 flex items-center gap-1 font-medium">
           <TrendingUp className="w-3 h-3 text-emerald-400 inline" />
           {subtitle}
         </p>
@@ -76,7 +76,7 @@ export function HealthScoreRing({
             r={radius}
             stroke="currentColor"
             strokeWidth={strokeWidth}
-            className="text-white/[0.07]"
+            className="text-foreground/[0.07]"
             fill="transparent"
           />
           {/* Active Gradient Stroke */}

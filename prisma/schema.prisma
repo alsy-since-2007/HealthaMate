@@ -104,38 +104,41 @@ model LoginHistory {
 
 model Profile {
   id                String          @id @default(uuid())
-  userId            String          @unique
+  userId            String          @unique @map("user_id")
   user              User            @relation(fields: [userId], references: [id], onDelete: Cascade)
   
   // Personal Info
-  age               Int
-  gender            Gender
+  age               Int?
+  gender            Gender?
   dateOfBirth       DateTime?
-  height            Float           // in cm
-  weight            Float           // in kg
+  height            Float?          // in cm
+  weight            Float?          // in kg
+  onboardingComplete Boolean        @default(false) @map("onboarding_complete")
   
   // Lifestyle & Goals
-  activityLevel     ActivityLevel   @default(MODERATELY_ACTIVE)
-  waterIntakeTarget Float           @default(3000) // in ml
-  sleepDuration     Float           @default(7.5)  // in hours
-  goalType          GoalType        @default(MAINTENANCE)
-  dietPreference    DietPreference  @default(VEGETARIAN)
+  activityLevel     ActivityLevel?  @map("activity_level")
+  waterIntakeTarget Float?          @map("water_intake_target") // in ml
+  sleepDuration     Float?          @map("sleep_duration") // in hours
+  goalType          GoalType?       @map("goal_type")
+  dietPreference    DietPreference? @map("diet_preference")
+  religiousPreference String?       @map("religious_preference")
 
   // Calculated Health Engine Targets
-  bmi               Float
-  bmr               Float
-  tdee              Float
-  targetCalories    Float
-  targetProtein     Float           // in grams
-  targetCarbs       Float           // in grams
-  targetFat         Float           // in grams
-  targetFiber       Float           // in grams
+  bmi               Float?
+  bmiCategory       String?         @map("bmi_category")
+  bmr               Float?
+  tdee              Float?
+  targetCalories    Float?           @map("target_calories")
+  targetProtein     Float?           @map("target_protein") // in grams
+  targetCarbs       Float?           @map("target_carbs") // in grams
+  targetFat         Float?           @map("target_fat") // in grams
+  targetFiber       Float?           @map("target_fiber") // in grams
 
-  healthScore       Int             @default(80) // 0-100
-  nutritionScore    Int             @default(75) // 0-100
+  healthScore       Int?            @map("health_score") // 0-100
+  nutritionScore    Int?            @map("nutrition_score") // 0-100
 
-  createdAt         DateTime        @default(now())
-  updatedAt         DateTime        @updatedAt
+  createdAt         DateTime        @default(now()) @map("created_at")
+  updatedAt         DateTime        @updatedAt @map("updated_at")
 
   conditions        HealthCondition[]
   allergies         Allergy[]

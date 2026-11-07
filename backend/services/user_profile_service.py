@@ -1,4 +1,4 @@
-from typing import Dict, Any, Optional
+from typing import Dict, Any
 from models import (
     db,
     User,
@@ -18,41 +18,10 @@ class UserProfileService:
 
     @classmethod
     def get_or_create_profile(cls, user_id: str) -> Profile:
-        """Fetch existing profile for user or create calibrated default profile."""
+        """Fetch existing profile for user or create an empty profile."""
         profile = Profile.query.filter_by(user_id=user_id).first()
         if not profile:
-            # Create default profile
-            metrics = HealthAnalysisService.compute_biometrics_and_targets(
-                age=24,
-                gender="MALE",
-                height=175.0,
-                weight=70.0,
-                activity_level="MODERATELY_ACTIVE",
-                goal_type="MAINTENANCE",
-            )
-            profile = Profile(
-                user_id=user_id,
-                age=24,
-                gender="MALE",
-                height=175.0,
-                weight=70.0,
-                activity_level="MODERATELY_ACTIVE",
-                water_intake_target=3000.0,
-                sleep_duration=7.5,
-                goal_type="MAINTENANCE",
-                diet_preference="VEGETARIAN",
-                bmi=metrics["bmi"],
-                bmi_category=metrics["bmiCategory"],
-                bmr=metrics["bmr"],
-                tdee=metrics["tdee"],
-                target_calories=metrics["targetCalories"],
-                target_protein=metrics["targetProtein"],
-                target_carbs=metrics["targetCarbs"],
-                target_fat=metrics["targetFat"],
-                target_fiber=metrics["targetFiber"],
-                health_score=metrics["healthScore"],
-                nutrition_score=metrics["nutritionScore"],
-            )
+            profile = Profile(user_id=user_id, onboarding_complete=False)
             db.session.add(profile)
             db.session.commit()
 
@@ -62,23 +31,42 @@ class UserProfileService:
     def update_profile(cls, user_id: str, data: Dict[str, Any]) -> Profile:
         """Update biometric attributes, conditions, allergies, and recompute health targets."""
         profile = cls.get_or_create_profile(user_id)
+        complete_onboarding = data.get("completeOnboarding") is True
 
         # Update scalar fields
         if "age" in data:
             val_age = int(data["age"])
-            if val_age < 18:
+            if val_age < 18 or val_age > 120:
                 raise ValueError("HealthMate V1 is designed for adult students (age 18 and above).")
             profile.age = val_age
         if "gender" in data:
-            profile.gender = str(data["gender"]).upper()
+            gender = str(data["gender"]).upper()
+            if gender not in {"MALE", "FEMALE", "OTHER"}:
+                raise ValueError("Gender must be MALE, FEMALE, or OTHER.")
+            profile.gender = gender
         if "height" in data:
-            profile.height = float(data["height"])
+            height = float(data["height"])
+            if not 80 <= height <= 250:
+                raise ValueError("Height must be between 80 and 250 cm.")
+            profile.height = height
         if "weight" in data:
-            profile.weight = float(data["weight"])
+            weight = float(data["weight"])
+            if not 20 <= weight <= 500:
+                raise ValueError("Weight must be between 20 and 500 kg.")
+            profile.weight = weight
         if "activityLevel" in data:
-            profile.activity_level = str(data["activityLevel"]).upper()
+            activity_level = str(data["activityLevel"]).upper()
+            if activity_level not in {
+                "SEDENTARY", "LIGHTLY_ACTIVE", "MODERATELY_ACTIVE",
+                "VERY_ACTIVE", "EXTREMELY_ACTIVE",
+            }:
+                raise ValueError("Select a valid activity level.")
+            profile.activity_level = activity_level
         if "goalType" in data:
-            profile.goal_type = str(data["goalType"]).upper()
+            goal_type = str(data["goalType"]).upper()
+            if goal_type not in {"WEIGHT_LOSS", "WEIGHT_GAIN", "FAT_LOSS", "MUSCLE_GAIN"}:
+                raise ValueError("Select a valid health goal.")
+            profile.goal_type = goal_type
         if "dietPreference" in data:
             profile.diet_preference = str(data["dietPreference"]).upper()
         if "religiousPreference" in data:
@@ -88,31 +76,48 @@ class UserProfileService:
         if "sleepDuration" in data:
             profile.sleep_duration = float(data["sleepDuration"])
 
-        # Safety rule: if BMI < 18.5, Weight Loss is disallowed and reverted to MAINTENANCE
-        temp_bmi = profile.weight / ((profile.height / 100.0) ** 2) if profile.height else 22.0
-        if temp_bmi < 18.5 and profile.goal_type in ("WEIGHT_LOSS", "FAT_LOSS"):
-            profile.goal_type = "MAINTENANCE"
-
-        # Recompute health engine metrics based on updated attributes
-        metrics = HealthAnalysisService.compute_biometrics_and_targets(
-            age=profile.age,
-            gender=profile.gender,
-            height=profile.height,
-            weight=profile.weight,
-            activity_level=profile.activity_level,
-            goal_type=profile.goal_type,
+        required_fields = (
+            profile.age,
+            profile.gender,
+            profile.height,
+            profile.weight,
+            profile.activity_level,
+            profile.goal_type,
         )
-        profile.bmi = metrics["bmi"]
-        profile.bmi_category = metrics["bmiCategory"]
-        profile.bmr = metrics["bmr"]
-        profile.tdee = metrics["tdee"]
-        profile.target_calories = metrics["targetCalories"]
-        profile.target_protein = metrics["targetProtein"]
-        profile.target_carbs = metrics["targetCarbs"]
-        profile.target_fat = metrics["targetFat"]
-        profile.target_fiber = metrics["targetFiber"]
-        profile.health_score = metrics["healthScore"]
-        profile.nutrition_score = metrics["nutritionScore"]
+        if complete_onboarding and any(value is None for value in required_fields):
+            raise ValueError("Complete all required onboarding fields before continuing.")
+        if complete_onboarding:
+            profile.onboarding_complete = True
+
+        if profile.onboarding_complete:
+            if (
+                profile.age is None
+                or profile.gender is None
+                or profile.height is None
+                or profile.weight is None
+                or profile.activity_level is None
+                or profile.goal_type is None
+            ):
+                raise ValueError("Complete all required onboarding fields before calculating health metrics.")
+            metrics = HealthAnalysisService.compute_biometrics_and_targets(
+                age=profile.age,
+                gender=profile.gender,
+                height=profile.height,
+                weight=profile.weight,
+                activity_level=profile.activity_level,
+                goal_type=profile.goal_type,
+            )
+            profile.bmi = metrics["bmi"]
+            profile.bmi_category = metrics["bmiCategory"]
+            profile.bmr = metrics["bmr"]
+            profile.tdee = metrics["tdee"]
+            profile.target_calories = metrics["targetCalories"]
+            profile.target_protein = metrics["targetProtein"]
+            profile.target_carbs = metrics["targetCarbs"]
+            profile.target_fat = metrics["targetFat"]
+            profile.target_fiber = metrics["targetFiber"]
+            profile.health_score = metrics["healthScore"]
+            profile.nutrition_score = None
 
         # Update Health Conditions
         if "conditions" in data and isinstance(data["conditions"], list):

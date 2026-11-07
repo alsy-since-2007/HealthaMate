@@ -2,17 +2,7 @@ import { DailyAnalytics, HealthInsight } from './types';
 
 export function computeHealthInsights(history: DailyAnalytics[]): HealthInsight[] {
   if (!history || history.length < 3) {
-    return [
-      {
-        id: 'ins_default_1',
-        metric: 'SCORE',
-        trend: 'STABLE',
-        percentageChange: 0,
-        title: 'Calibrating Health Baseline',
-        description: 'Log 3 consecutive days of mess trays to unlock multi-day predictive trends and personalized micro-nutrient insights.',
-        impact: 'POSITIVE'
-      }
-    ];
+    return [];
   }
 
   const insights: HealthInsight[] = [];
@@ -50,7 +40,8 @@ export function computeHealthInsights(history: DailyAnalytics[]): HealthInsight[
   // 2. Fiber target consecutive days check
   let consecutiveFiberDeficitDays = 0;
   for (let i = validDays.length - 1; i >= 0; i--) {
-    if (validDays[i].fiber < validDays[i].targetFiber * 0.9) {
+    const targetFiber = validDays[i].targetFiber;
+    if (targetFiber != null && validDays[i].fiber < targetFiber * 0.9) {
       consecutiveFiberDeficitDays++;
     } else {
       break;
@@ -69,7 +60,10 @@ export function computeHealthInsights(history: DailyAnalytics[]): HealthInsight[
   }
 
   // 3. Calorie adherence across last 7 days
-  const surplusDays = validDays.filter(d => d.calories > d.targetCalories + 150).length;
+  const surplusDays = validDays.filter((day) => {
+    const targetCalories = day.targetCalories;
+    return targetCalories != null && day.calories > targetCalories + 150;
+  }).length;
   if (surplusDays >= 3) {
     insights.push({
       id: `ins_cal_surplus_${Date.now()}`,
@@ -82,11 +76,12 @@ export function computeHealthInsights(history: DailyAnalytics[]): HealthInsight[
   }
 
   // 4. Nutrition Score evolution
-  const initialScore = validDays[0].nutritionScore;
-  const currentScore = lastDay.nutritionScore;
-  const scoreDiff = currentScore - initialScore;
+  const scoredDays = validDays.filter(day => day.nutritionScore != null);
+  const initialScore = scoredDays[0]?.nutritionScore;
+  const currentScore = scoredDays[scoredDays.length - 1]?.nutritionScore;
+  const scoreDiff = initialScore != null && currentScore != null ? currentScore - initialScore : 0;
 
-  if (scoreDiff >= 4) {
+  if (initialScore != null && currentScore != null && scoreDiff >= 4) {
     insights.push({
       id: `ins_score_${Date.now()}`,
       metric: 'SCORE',
@@ -99,14 +94,17 @@ export function computeHealthInsights(history: DailyAnalytics[]): HealthInsight[
   }
 
   // 5. Hydration consistency
-  const avgWater = validDays.reduce((acc, d) => acc + d.waterIntakeMl, 0) / validDays.length;
-  if (avgWater >= 3000) {
+  const loggedWater = validDays.filter(day => day.waterIntakeMl != null);
+  const avgWater = loggedWater.length
+    ? loggedWater.reduce((acc, day) => acc + (day.waterIntakeMl ?? 0), 0) / loggedWater.length
+    : null;
+  if (avgWater != null && avgWater > 0) {
     insights.push({
       id: `ins_water_${Date.now()}`,
       metric: 'HYDRATION',
       trend: 'UP',
       title: `Excellent Hydration Habit (${Math.round(avgWater)} ml/day average)`,
-      description: 'You are consistently hitting optimal metabolic hydration thresholds across academic and sports hours.',
+      description: `Average recorded water intake is ${Math.round(avgWater)} ml/day.`,
       impact: 'POSITIVE'
     });
   }

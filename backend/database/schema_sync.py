@@ -52,7 +52,10 @@ def inspect_schema(engine, metadata) -> Dict[str, Any]:
                 default_sql = None
                 if col.default is not None and not callable(col.default.arg):
                     if isinstance(col.default.arg, bool):
-                        default_sql = "1" if col.default.arg else "0"
+                        if engine.dialect.name == "postgresql":
+                            default_sql = "TRUE" if col.default.arg else "FALSE"
+                        else:
+                            default_sql = "1" if col.default.arg else "0"
                     elif isinstance(col.default.arg, (int, float)):
                         default_sql = str(col.default.arg)
                     elif isinstance(col.default.arg, str):
@@ -80,6 +83,93 @@ def inspect_schema(engine, metadata) -> Dict[str, Any]:
         "missing_columns": missing_columns,
         "synced_tables": synced_tables,
     }
+
+
+def migrate_profile_nullable_fields(engine) -> List[str]:
+    """Allow profiles to remain empty until their owner completes onboarding."""
+    if engine.dialect.name != "postgresql":
+        return []
+
+    profile_fields = (
+        "age",
+        "gender",
+        "height",
+        "weight",
+        "activity_level",
+        "water_intake_target",
+        "sleep_duration",
+        "goal_type",
+        "diet_preference",
+        "religious_preference",
+        "bmi",
+        "bmi_category",
+        "bmr",
+        "tdee",
+        "target_calories",
+        "target_protein",
+        "target_carbs",
+        "target_fat",
+        "target_fiber",
+        "health_score",
+        "nutrition_score",
+    )
+    existing_columns = {
+        column["name"] for column in inspect(engine).get_columns("profiles")
+    }
+    migrated = []
+
+    with engine.begin() as conn:
+        for column_name in profile_fields:
+            if column_name not in existing_columns:
+                continue
+            conn.execute(text(
+                f"ALTER TABLE profiles ALTER COLUMN {column_name} DROP NOT NULL, "
+                f"ALTER COLUMN {column_name} DROP DEFAULT"
+            ))
+            migrated.append(column_name)
+
+    return migrated
+
+
+def migrate_remove_analytics_defaults(engine) -> List[str]:
+    """Prevent tracking tables from fabricating measurements or scores."""
+    if engine.dialect.name != "postgresql":
+        return []
+
+    fields = {
+        "health_score_logs": (
+            "overall_score",
+            "calorie_score",
+            "protein_score",
+            "fiber_score",
+            "diversity_score",
+            "timing_score",
+            "hydration_score",
+            "goal_alignment_score",
+        ),
+        "hydration_logs": ("amount_ml", "target_ml", "score"),
+        "sleep_logs": ("duration_hours", "quality", "recovery_score"),
+    }
+    inspector = inspect(engine)
+    existing_tables = set(inspector.get_table_names())
+    migrated = []
+
+    with engine.begin() as conn:
+        for table_name, column_names in fields.items():
+            if table_name not in existing_tables:
+                continue
+            existing_columns = {
+                column["name"] for column in inspector.get_columns(table_name)
+            }
+            for column_name in column_names:
+                if column_name not in existing_columns:
+                    continue
+                conn.execute(text(
+                    f"ALTER TABLE {table_name} ALTER COLUMN {column_name} DROP DEFAULT"
+                ))
+                migrated.append(f"{table_name}.{column_name}")
+
+    return migrated
 
 
 def migrate_missing_columns(engine, metadata, missing_columns: Dict[str, List[Dict[str, Any]]]) -> List[str]:
@@ -142,6 +232,9 @@ def sync_database_schema(app: Flask, force_recreate: bool = False) -> Dict[str, 
             
         # 1. Create any missing tables first
         db.create_all()
+        if engine.dialect.name == "postgresql":
+            migrate_profile_nullable_fields(engine)
+            migrate_remove_analytics_defaults(engine)
         
         # 2. Inspect for schema mismatches
         inspection = inspect_schema(engine, metadata)

@@ -7,8 +7,6 @@ export interface HealthEngineInput {
   weight: number; // in kg
   activityLevel: ActivityLevel;
   goalType: GoalType;
-  sleepDuration?: number;
-  waterIntakeTarget?: number;
 }
 
 export interface HealthEngineOutput {
@@ -22,7 +20,7 @@ export interface HealthEngineOutput {
   targetFat: number;
   targetFiber: number;
   healthScore: number;
-  nutritionScore: number;
+  nutritionScore?: number;
 }
 
 export function calculateHealthMetrics(input: HealthEngineInput): HealthEngineOutput {
@@ -104,9 +102,6 @@ export function calculateHealthMetrics(input: HealthEngineInput): HealthEngineOu
   if (activityLevel === 'VERY_ACTIVE' || activityLevel === 'MODERATELY_ACTIVE') healthScore += 5;
   healthScore = Math.max(50, Math.min(99, Math.round(healthScore)));
 
-  // Initial Nutrition Score based on macro balance
-  const nutritionScore = 82;
-
   return {
     bmi,
     bmiCategory,
@@ -118,6 +113,5 @@ export function calculateHealthMetrics(input: HealthEngineInput): HealthEngineOu
     targetFat,
     targetFiber,
     healthScore,
-    nutritionScore,
   };
 }

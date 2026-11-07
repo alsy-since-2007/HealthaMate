@@ -11,7 +11,7 @@ import { LandingFooter } from './landing-footer';
 
 export function LandingPage() {
   return (
-    <div className="landing-shell premium-shell min-h-screen flex flex-col selection:bg-[var(--accent)] selection:text-white">
+    <div className="landing-shell premium-shell min-h-screen flex flex-col selection:bg-[var(--accent)] selection:text-foreground">
       <LandingNavbar />
       <LandingHero />
       <HowItWorksSection />

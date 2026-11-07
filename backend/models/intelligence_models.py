@@ -13,14 +13,14 @@ class HealthScoreLog(db.Model):
     user_id = db.Column(db.String(36), db.ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
     date = db.Column(db.String(10), nullable=False, index=True)  # YYYY-MM-DD
     
-    overall_score = db.Column(db.Integer, nullable=False, default=80)  # 0 - 100
-    calorie_score = db.Column(db.Integer, default=85)
-    protein_score = db.Column(db.Integer, default=80)
-    fiber_score = db.Column(db.Integer, default=75)
-    diversity_score = db.Column(db.Integer, default=85)
-    timing_score = db.Column(db.Integer, default=80)
-    hydration_score = db.Column(db.Integer, default=85)
-    goal_alignment_score = db.Column(db.Integer, default=85)
+    overall_score = db.Column(db.Integer, nullable=False)  # 0 - 100
+    calorie_score = db.Column(db.Integer, nullable=True)
+    protein_score = db.Column(db.Integer, nullable=True)
+    fiber_score = db.Column(db.Integer, nullable=True)
+    diversity_score = db.Column(db.Integer, nullable=True)
+    timing_score = db.Column(db.Integer, nullable=True)
+    hydration_score = db.Column(db.Integer, nullable=True)
+    goal_alignment_score = db.Column(db.Integer, nullable=True)
     
     explanation = db.Column(db.Text, nullable=True)
     improvement_suggestions = db.Column(db.Text, nullable=True)  # JSON array of suggestions
@@ -98,9 +98,9 @@ class HydrationLog(db.Model):
     user_id = db.Column(db.String(36), db.ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
     date = db.Column(db.String(10), nullable=False, index=True)  # YYYY-MM-DD
     
-    amount_ml = db.Column(db.Float, nullable=False, default=250.0)
-    target_ml = db.Column(db.Float, default=3000.0)
-    score = db.Column(db.Integer, default=80)  # 0 - 100
+    amount_ml = db.Column(db.Float, nullable=False)
+    target_ml = db.Column(db.Float, nullable=True)
+    score = db.Column(db.Integer, nullable=True)  # 0 - 100
     logged_at = db.Column(db.DateTime, default=lambda: datetime.now(timezone.utc))
     
     def to_dict(self) -> dict:
@@ -124,9 +124,9 @@ class SleepLog(db.Model):
     user_id = db.Column(db.String(36), db.ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
     date = db.Column(db.String(10), nullable=False, index=True)  # YYYY-MM-DD
     
-    duration_hours = db.Column(db.Float, nullable=False, default=7.5)
-    quality = db.Column(db.String(20), default="GOOD")  # POOR, FAIR, GOOD, EXCELLENT
-    recovery_score = db.Column(db.Integer, default=85)  # 0 - 100
+    duration_hours = db.Column(db.Float, nullable=False)
+    quality = db.Column(db.String(20), nullable=False)  # POOR, FAIR, GOOD, EXCELLENT
+    recovery_score = db.Column(db.Integer, nullable=False)  # 0 - 100
     notes = db.Column(db.Text, nullable=True)
     logged_at = db.Column(db.DateTime, default=lambda: datetime.now(timezone.utc))
     

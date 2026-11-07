@@ -1,48 +1,98 @@
 'use client';
 
-import React from 'react';
+import React, { useEffect, useState } from 'react';
+import { ArrowUpRight, LineChart } from 'lucide-react';
 import { CalorieChart } from './calorie-chart';
 import { MacroBreakdownChart } from './macro-breakdown-chart';
-import { LineChart, Sparkles, TrendingUp, ShieldCheck, ArrowUpRight } from 'lucide-react';
-import { SEED_WEEKLY_ANALYTICS } from '@/lib/seed-data';
+import { DailyAnalytics } from '@/lib/types';
+import { HistoryService } from '@/services/history.service';
+import { useAppStore } from '@/lib/store';
 
 interface AnalyticsViewProps {
   onGenerateReport?: () => void;
 }
 
 export function AnalyticsView({ onGenerateReport }: AnalyticsViewProps) {
+  const { currentUser } = useAppStore();
+  const [data, setData] = useState<DailyAnalytics[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let active = true;
+
+    HistoryService.getMealHistory(30)
+      .then((response) => {
+        if (!active) return;
+        if (!response.success) {
+          setError('Unable to load meal history.');
+          return;
+        }
+
+        const profile = currentUser?.profile;
+        setData(response.history.dailyRecords.map((record) => ({
+          date: record.date,
+          calories: record.totalCalories,
+          targetCalories: profile?.targetCalories ?? null,
+          protein: record.totalProtein,
+          targetProtein: profile?.targetProtein ?? null,
+          carbs: record.totalCarbs,
+          targetCarbs: profile?.targetCarbs ?? null,
+          fat: record.totalFat,
+          targetFat: profile?.targetFat ?? null,
+          fiber: record.totalFiber,
+          targetFiber: profile?.targetFiber ?? null,
+          waterIntakeMl: null,
+          targetWaterMl: profile?.waterIntakeTarget ?? null,
+          nutritionScore: null,
+        })));
+      })
+      .catch((loadError: unknown) => {
+        console.error('[AnalyticsView] Meal history fetch failed:', loadError);
+        if (active) setError('Unable to load meal history. Please try again.');
+      })
+      .finally(() => {
+        if (active) setIsLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [currentUser?.profile]);
+
   return (
     <div className="space-y-6">
-      {/* Top Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-5 rounded-2xl bg-white/[0.02] border border-white/5">
+      <header className="flex flex-col justify-between gap-4 rounded-2xl border border-border bg-muted p-5 sm:flex-row sm:items-center">
         <div>
-          <h2 className="text-xl font-bold text-white tracking-tight flex items-center gap-2">
-            Nutritional Analytics & Long-Term Trends
-            <span className="text-xs px-2 py-0.5 rounded-full bg-emerald-950/80 border border-emerald-500/30 text-emerald-300 font-mono">
-              Biometric Telemetry
-            </span>
-          </h2>
-          <p className="text-xs text-gray-400 mt-1">
-            Historical macro adherence, caloric deficits, and micronutrient screening for IIM Sambalpur students.
-          </p>
+          <h1 className="flex items-center gap-2 text-xl font-bold text-foreground">
+            <LineChart className="h-5 w-5 text-emerald-400" />
+            Nutrition Analytics
+          </h1>
+          <p className="mt-1 text-xs text-muted-foreground">Charts are populated from your saved meal history.</p>
         </div>
-
         {onGenerateReport && (
           <button
             onClick={onGenerateReport}
-            className="px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-black font-semibold text-xs transition-all flex items-center gap-1.5 cursor-pointer shadow-lg shadow-emerald-500/10"
+            className="flex items-center gap-1.5 rounded-xl bg-emerald-500 px-4 py-2 text-xs font-semibold text-black hover:bg-emerald-400"
           >
-            <span>Export Official PDF Report</span>
-            <ArrowUpRight className="w-3.5 h-3.5" />
+            <span>Generate report</span>
+            <ArrowUpRight className="h-3.5 w-3.5" />
           </button>
         )}
-      </div>
+      </header>
 
-      {/* Primary Calorie Chart */}
-      <CalorieChart data={SEED_WEEKLY_ANALYTICS} />
-
-      {/* Macro Breakdown & Micronutrient Radar */}
-      <MacroBreakdownChart data={SEED_WEEKLY_ANALYTICS} />
+      {error ? (
+        <p role="alert" className="rounded-xl border border-rose-500/30 bg-rose-500/10 p-4 text-sm text-rose-200">{error}</p>
+      ) : isLoading ? (
+        <p className="rounded-xl border border-border bg-muted p-6 text-sm text-muted-foreground">Loading meal history...</p>
+      ) : data.length === 0 ? (
+        <p className="rounded-xl border border-border bg-muted p-6 text-sm text-muted-foreground">No meal history has been recorded yet.</p>
+      ) : (
+        <div className="space-y-6">
+          <CalorieChart data={data} />
+          <MacroBreakdownChart data={data} />
+        </div>
+      )}
     </div>
   );
 }

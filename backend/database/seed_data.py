@@ -1,4 +1,3 @@
-import os
 import csv
 from pathlib import Path
 from flask import Flask
@@ -7,22 +6,17 @@ from models import (
     db,
     FoodItem,
     NutritionData,
-    MonthlyMenu,
-    MenuDay,
-    MenuMeal,
-    MenuMealItem,
 )
 
 
 def seed_database(app: Flask) -> None:
-    """Populate the database with nutrition data and monthly mess menus."""
+    """Populate the nutrition catalog without creating a sample mess menu."""
     with app.app_context():
         # Ensure all tables exist
         db.create_all()
         
         base_dir = Path(__file__).resolve().parent
         nutrition_csv = base_dir / "nutrition_data.csv"
-        menu_csv = base_dir / "menu_data.csv"
         
         # 1. Seed Nutrition Data & Food Items
         if FoodItem.query.first() is None:
@@ -70,77 +64,6 @@ def seed_database(app: Flask) -> None:
             else:
                 print(f"Warning: {nutrition_csv} not found.")
         
-        # 2. Seed Monthly Menu & Weekly Mess Schedule
-        if MonthlyMenu.query.first() is None:
-            print("Seeding Monthly Mess Menu from CSV...")
-            monthly_menu = MonthlyMenu(
-                month=10,
-                year=2026,
-                title="IIM Sambalpur October 2026 Recurring Mess Cycle",
-                is_active=True,
-            )
-            db.session.add(monthly_menu)
-            db.session.flush()
-            
-            # Cache of food item names to FoodItem objects
-            all_foods = {f.name.lower(): f for f in FoodItem.query.all()}
-            
-            # Days cache: day_of_week -> MenuDay
-            days_cache = {}
-            for dow in ["MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY", "SATURDAY", "SUNDAY"]:
-                mday = MenuDay(menu_id=monthly_menu.id, day_of_week=dow)
-                db.session.add(mday)
-                db.session.flush()
-                days_cache[dow] = mday
-                
-            # Meals cache: (day_of_week, meal_type) -> MenuMeal
-            meals_cache = {}
-            
-            if menu_csv.exists():
-                with open(menu_csv, mode="r", encoding="utf-8") as f:
-                    reader = csv.DictReader(f)
-                    for row in reader:
-                        dow = row["day_of_week"].strip().upper()
-                        meal_type = row["meal_type"].strip().upper()
-                        food_name = row["food_name"].strip()
-                        category = row.get("category", "Side").strip()
-                        is_opt = row.get("is_optional", "false").lower() == "true"
-                        
-                        mday = days_cache.get(dow)
-                        if not mday:
-                            continue
-                            
-                        meal_key = (dow, meal_type)
-                        if meal_key not in meals_cache:
-                            menu_meal = MenuMeal(
-                                menu_day_id=mday.id,
-                                meal_type=meal_type,
-                                start_time=row.get("start_time", "12:30"),
-                                end_time=row.get("end_time", "14:30"),
-                            )
-                            db.session.add(menu_meal)
-                            db.session.flush()
-                            meals_cache[meal_key] = menu_meal
-                        else:
-                            menu_meal = meals_cache[meal_key]
-                            
-                        food_obj = all_foods.get(food_name.lower())
-                        if food_obj:
-                            item = MenuMealItem(
-                                menu_meal_id=menu_meal.id,
-                                food_item_id=food_obj.id,
-                                category=category,
-                                is_optional=is_opt,
-                            )
-                            db.session.add(item)
-                            
-                db.session.commit()
-                print("Monthly menu seeded successfully.")
-            else:
-                print(f"Warning: {menu_csv} not found.")
-                
-
-
 if __name__ == "__main__":
     from app import create_app
     app = create_app()

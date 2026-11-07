@@ -9,14 +9,14 @@ export function PrivacyPolicyView() {
   return (
     <div className="max-w-4xl mx-auto space-y-6">
       {/* Header */}
-      <div className="p-6 rounded-2xl bg-white/[0.02] border border-white/5 space-y-2">
+      <div className="p-6 rounded-2xl bg-muted border border-border space-y-2">
         <div className="flex items-center gap-2">
           <Shield className="w-5 h-5 text-emerald-400" />
-          <h2 className="text-xl font-bold text-white tracking-tight">
+          <h2 className="text-xl font-bold text-foreground tracking-tight">
             Institutional Privacy & Governance Framework
           </h2>
         </div>
-        <p className="text-xs text-gray-400">
+        <p className="text-xs text-muted-foreground">
           Indian Institute of Management Sambalpur &bull; Compliance with Digital Personal Data Protection (DPDP) Act 2023.
         </p>
       </div>
@@ -36,7 +36,7 @@ export function PrivacyPolicyView() {
             className={`px-3.5 py-2 rounded-xl font-semibold transition-all cursor-pointer ${
               activeSection === tab.id
                 ? 'bg-emerald-500 text-black shadow'
-                : 'bg-white/[0.03] text-gray-400 hover:text-white border border-white/5'
+                : 'bg-muted text-muted-foreground hover:text-foreground border border-border'
             }`}
           >
             {tab.label}
@@ -45,11 +45,11 @@ export function PrivacyPolicyView() {
       </div>
 
       {/* Content Container */}
-      <div className="p-6 md:p-8 rounded-2xl bg-[#0a0e12] border border-white/10 text-xs text-gray-300 leading-relaxed space-y-6">
+      <div className="p-6 md:p-8 rounded-2xl bg-card border border-border text-xs text-theme-secondary leading-relaxed space-y-6">
         {/* 1. PRIVACY POLICY */}
         {activeSection === 'PRIVACY' && (
           <div className="space-y-4">
-            <h3 className="text-base font-bold text-white pb-2 border-b border-white/10 flex items-center gap-2">
+            <h3 className="text-base font-bold text-foreground pb-2 border-b border-border flex items-center gap-2">
               <Lock className="w-4 h-4 text-emerald-400" />
               1. Institutional Privacy Policy
             </h3>
@@ -73,7 +73,7 @@ export function PrivacyPolicyView() {
         {/* 2. TERMS AND CONDITIONS */}
         {activeSection === 'TERMS' && (
           <div className="space-y-4">
-            <h3 className="text-base font-bold text-white pb-2 border-b border-white/10 flex items-center gap-2">
+            <h3 className="text-base font-bold text-foreground pb-2 border-b border-border flex items-center gap-2">
               <FileText className="w-4 h-4 text-emerald-400" />
               2. Terms and Conditions of Campus Service
             </h3>
@@ -97,7 +97,7 @@ export function PrivacyPolicyView() {
         {/* 3. DATA USAGE POLICY */}
         {activeSection === 'DATA_USAGE' && (
           <div className="space-y-4">
-            <h3 className="text-base font-bold text-white pb-2 border-b border-white/10 flex items-center gap-2">
+            <h3 className="text-base font-bold text-foreground pb-2 border-b border-border flex items-center gap-2">
               <Server className="w-4 h-4 text-emerald-400" />
               3. Food Image & Data Usage Policy
             </h3>
@@ -121,7 +121,7 @@ export function PrivacyPolicyView() {
         {/* 4. COOKIE POLICY */}
         {activeSection === 'COOKIES' && (
           <div className="space-y-4">
-            <h3 className="text-base font-bold text-white pb-2 border-b border-white/10 flex items-center gap-2">
+            <h3 className="text-base font-bold text-foreground pb-2 border-b border-border flex items-center gap-2">
               <Cookie className="w-4 h-4 text-emerald-400" />
               4. Cookie and Session Storage Policy
             </h3>
@@ -145,7 +145,7 @@ export function PrivacyPolicyView() {
         {/* 5. USER CONSENT POLICY */}
         {activeSection === 'CONSENT' && (
           <div className="space-y-4">
-            <h3 className="text-base font-bold text-white pb-2 border-b border-white/10 flex items-center gap-2">
+            <h3 className="text-base font-bold text-foreground pb-2 border-b border-border flex items-center gap-2">
               <CheckCircle2 className="w-4 h-4 text-emerald-400" />
               5. User Consent & Right to Erasure
             </h3>

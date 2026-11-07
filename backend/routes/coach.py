@@ -25,6 +25,8 @@ def ask_coach():
         return error_response("Question or message is required", 400)
 
     answer = AICoachService.ask_coach(request.user.id, message)
+    if "error" in answer:
+        return error_response(answer["error"], 409)
     return jsonify({"success": True, "answer": answer}), 200
 
 

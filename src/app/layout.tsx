@@ -33,7 +33,14 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en" className="dark">
+    <html lang="en" className="dark" suppressHydrationWarning>
+      <head>
+        <script
+          dangerouslySetInnerHTML={{
+            __html: `try { var theme = localStorage.getItem('healthmate-theme') === 'light' ? 'light' : 'dark'; document.documentElement.classList.remove('light', 'dark'); document.documentElement.classList.add(theme); document.documentElement.dataset.theme = theme; } catch (_) {}`,
+          }}
+        />
+      </head>
       <body className="font-sans antialiased selection:bg-emerald-500 selection:text-black">
         {children}
       </body>

@@ -8,6 +8,7 @@ export interface UpdateProfilePayload {
   weight?: number;
   activityLevel?: string;
   goalType?: string;
+  completeOnboarding?: boolean;
   dietPreference?: string;
   religiousPreference?: string;
   waterIntakeTarget?: number;

@@ -18,7 +18,6 @@ import {
   X
 } from 'lucide-react';
 import { FoodItem, User } from '@/lib/types';
-import { INITIAL_FOOD_DATABASE } from '@/lib/seed-data';
 
 import { Trash2, CheckCircle2, AlertCircle, Server, RefreshCw } from 'lucide-react';
 
@@ -28,24 +27,25 @@ export function AdminDashboardView() {
   >('ANALYTICS');
   const [stats, setStats] = useState<any | null>(null);
   const [auditLogs, setAuditLogs] = useState<any[]>([]);
-  const [foods, setFoods] = useState<FoodItem[]>(INITIAL_FOOD_DATABASE);
+  const [foods, setFoods] = useState<FoodItem[]>([]);
   const [searchQuery, setSearchQuery] = useState('');
   const [showAddFoodModal, setShowAddFoodModal] = useState(false);
 
   // New Food form
-  const [newFood, setNewFood] = useState({
+  const createEmptyFood = () => ({
     name: '',
-    category: 'Sabji',
-    dietType: 'VEGETARIAN',
-    servingSize: 150,
-    servingUnit: 'g',
-    calories: 180,
-    protein: 6.5,
-    carbohydrates: 22.0,
-    fat: 7.0,
-    fiber: 4.0,
+    category: '',
+    dietType: '',
+    servingSize: '',
+    servingUnit: '',
+    calories: '',
+    protein: '',
+    carbohydrates: '',
+    fat: '',
+    fiber: '',
     description: ''
   });
+  const [newFood, setNewFood] = useState(createEmptyFood);
 
   useEffect(() => {
     fetch('/api/admin/stats')
@@ -64,7 +64,21 @@ export function AdminDashboardView() {
   }, []);
 
   const handleCreateFood = async () => {
-    if (!newFood.name.trim()) return;
+    const numericValues = [
+      newFood.servingSize,
+      newFood.calories,
+      newFood.protein,
+      newFood.carbohydrates,
+      newFood.fat,
+      newFood.fiber,
+    ];
+    if (
+      !newFood.name.trim() ||
+      !newFood.category ||
+      !newFood.dietType ||
+      !newFood.servingUnit.trim() ||
+      numericValues.some(value => value.trim() === '' || !Number.isFinite(Number(value)))
+    ) return;
 
     try {
       const res = await fetch('/api/foods', {
@@ -72,6 +86,12 @@ export function AdminDashboardView() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           ...newFood,
+          servingSize: Number(newFood.servingSize),
+          calories: Number(newFood.calories),
+          protein: Number(newFood.protein),
+          carbohydrates: Number(newFood.carbohydrates),
+          fat: Number(newFood.fat),
+          fiber: Number(newFood.fiber),
           id: `food_${Date.now()}`
         })
       });
@@ -79,19 +99,7 @@ export function AdminDashboardView() {
       if (data.success && data.food) {
         setFoods(prev => [data.food, ...prev]);
         setShowAddFoodModal(false);
-        setNewFood({
-          name: '',
-          category: 'Sabji',
-          dietType: 'VEGETARIAN',
-          servingSize: 150,
-          servingUnit: 'g',
-          calories: 180,
-          protein: 6.5,
-          carbohydrates: 22.0,
-          fat: 7.0,
-          fiber: 4.0,
-          description: ''
-        });
+        setNewFood(createEmptyFood());
       }
     } catch (e) {
       console.error(e);
@@ -106,21 +114,21 @@ export function AdminDashboardView() {
   return (
     <div className="space-y-6">
       {/* Top Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-5 rounded-2xl bg-white/[0.02] border border-white/5">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-5 rounded-2xl bg-muted border border-border">
         <div>
-          <h2 className="text-xl font-bold text-white tracking-tight flex items-center gap-2">
+          <h2 className="text-xl font-bold text-foreground tracking-tight flex items-center gap-2">
             IIM Sambalpur Mess Administration
             <span className="text-xs px-2 py-0.5 rounded-full bg-emerald-950/80 border border-emerald-500/30 text-emerald-300 font-mono">
               Admin Portal
             </span>
           </h2>
-          <p className="text-xs text-gray-400 mt-1">
+          <p className="text-xs text-muted-foreground mt-1">
             Student cohort monitoring, food master nutrition repository, and mess schedule control.
           </p>
         </div>
 
         {/* Tab Switcher */}
-        <div className="flex flex-wrap bg-black/40 border border-white/10 rounded-xl p-1 text-xs gap-1">
+        <div className="flex flex-wrap bg-muted border border-border rounded-xl p-1 text-xs gap-1">
           {[
             { id: 'ANALYTICS', label: 'Cohort Analytics' },
             { id: 'FOOD_DB', label: 'Food Master DB' },
@@ -134,7 +142,7 @@ export function AdminDashboardView() {
               className={`px-3 py-1.5 rounded-lg font-semibold transition-all cursor-pointer ${
                 activeTab === tab.id
                   ? 'bg-emerald-500 text-black shadow'
-                  : 'text-gray-400 hover:text-white'
+                  : 'text-muted-foreground hover:text-foreground'
               }`}
             >
               {tab.label}
@@ -145,48 +153,48 @@ export function AdminDashboardView() {
 
       {/* KPI Counters */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
-        <div className="p-4 rounded-xl bg-white/[0.02] border border-white/5 space-y-1">
-          <div className="flex justify-between items-center text-xs text-gray-400">
+        <div className="p-4 rounded-xl bg-muted border border-border space-y-1">
+          <div className="flex justify-between items-center text-xs text-muted-foreground">
             <span>Total Enrolled</span>
             <Users className="w-4 h-4 text-emerald-400" />
           </div>
-          <div className="text-2xl font-bold text-white tracking-tight">
-            {stats?.totalStudents || 340}
+          <div className="text-2xl font-bold text-foreground tracking-tight">
+            {stats?.totalStudents ?? 0}
           </div>
-          <span className="text-[10px] text-emerald-400 font-mono">100% @iimsambalpur.ac.in</span>
+          <span className="text-[10px] text-emerald-400 font-mono">Registered accounts</span>
         </div>
 
-        <div className="p-4 rounded-xl bg-white/[0.02] border border-white/5 space-y-1">
-          <div className="flex justify-between items-center text-xs text-gray-400">
+        <div className="p-4 rounded-xl bg-muted border border-border space-y-1">
+          <div className="flex justify-between items-center text-xs text-muted-foreground">
             <span>Active Dining Today</span>
             <Activity className="w-4 h-4 text-sky-400" />
           </div>
-          <div className="text-2xl font-bold text-white tracking-tight">
-            {stats?.activeToday || 289}
+          <div className="text-2xl font-bold text-foreground tracking-tight">
+            {stats?.activeToday ?? 0}
           </div>
-          <span className="text-[10px] text-sky-400 font-mono">85% tray scan rate</span>
+          <span className="text-[10px] text-sky-400 font-mono">No activity summary available</span>
         </div>
 
-        <div className="p-4 rounded-xl bg-white/[0.02] border border-white/5 space-y-1">
-          <div className="flex justify-between items-center text-xs text-gray-400">
+        <div className="p-4 rounded-xl bg-muted border border-border space-y-1">
+          <div className="flex justify-between items-center text-xs text-muted-foreground">
             <span>Cohort Avg Calories</span>
             <Flame className="w-4 h-4 text-amber-400" />
           </div>
-          <div className="text-2xl font-bold text-white tracking-tight">
-            {stats?.avgCalories || 2190} <span className="text-xs text-gray-400 font-mono">kcal</span>
+          <div className="text-2xl font-bold text-foreground tracking-tight">
+            {stats?.avgCalories == null ? 'No data' : `${stats.avgCalories} kcal`}
           </div>
-          <span className="text-[10px] text-amber-400 font-mono">Safe BMR deficit</span>
+          <span className="text-[10px] text-amber-400 font-mono">Based on recorded meals</span>
         </div>
 
-        <div className="p-4 rounded-xl bg-white/[0.02] border border-white/5 space-y-1">
-          <div className="flex justify-between items-center text-xs text-gray-400">
+        <div className="p-4 rounded-xl bg-muted border border-border space-y-1">
+          <div className="flex justify-between items-center text-xs text-muted-foreground">
             <span>Cohort Avg Protein</span>
             <Beef className="w-4 h-4 text-teal-400" />
           </div>
-          <div className="text-2xl font-bold text-white tracking-tight">
-            {stats?.avgProtein || 136} <span className="text-xs text-gray-400 font-mono">g</span>
+          <div className="text-2xl font-bold text-foreground tracking-tight">
+            {stats?.avgProtein == null ? 'No data' : `${stats.avgProtein} g`}
           </div>
-          <span className="text-[10px] text-teal-400 font-mono">+14% vs last semester</span>
+          <span className="text-[10px] text-teal-400 font-mono">Based on recorded meals</span>
         </div>
       </div>
 
@@ -194,103 +202,67 @@ export function AdminDashboardView() {
       {activeTab === 'ANALYTICS' && (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
           {/* Most Consumed Dishes */}
-          <div className="p-6 rounded-2xl bg-white/[0.02] border border-white/5 space-y-4">
-            <h3 className="text-sm font-bold text-white flex items-center justify-between pb-2 border-b border-white/5">
+          <div className="p-6 rounded-2xl bg-muted border border-border space-y-4">
+            <h3 className="text-sm font-bold text-foreground flex items-center justify-between pb-2 border-b border-border">
               <span>Top Consumed Mess Items (Weekly Tray Scans)</span>
-              <span className="text-xs font-mono text-gray-400">Volume (Plates)</span>
+              <span className="text-xs font-mono text-muted-foreground">Volume (Plates)</span>
             </h3>
 
             <div className="space-y-3">
-              {(stats?.mostConsumedFoods || [
-                { name: 'Jeera Rice', count: 480, category: 'Rice', avgPortion: '175g' },
-                { name: 'Arhar Dal', count: 465, category: 'Dal', avgPortion: '150g' },
-                { name: 'Tawa Roti', count: 890, category: 'Bread', avgPortion: '2.5 pcs' },
-                { name: 'Paneer Lababdar', count: 320, category: 'Paneer', avgPortion: '160g' },
-                { name: 'Jeera Chaach', count: 310, category: 'Dairy', avgPortion: '190ml' }
-              ]).map((item: any, idx: number) => (
-                <div key={item.name} className="flex items-center justify-between p-3 rounded-xl bg-white/[0.02] border border-white/5 text-xs">
+              {(stats?.mostConsumedFoods || []).map((item: any, idx: number) => (
+                <div key={item.name} className="flex items-center justify-between p-3 rounded-xl bg-muted border border-border text-xs">
                   <div className="flex items-center gap-3">
                     <span className="w-6 h-6 rounded-lg bg-emerald-500/10 text-emerald-400 font-mono font-bold flex items-center justify-center text-xs">
                       #{idx + 1}
                     </span>
                     <div>
-                      <span className="font-semibold text-white block">{item.name}</span>
-                      <span className="text-[10px] text-gray-400 font-mono">Avg Serving: {item.avgPortion}</span>
+                      <span className="font-semibold text-foreground block">{item.name}</span>
+                      <span className="text-[10px] text-muted-foreground font-mono">Avg Serving: {item.avgPortion}</span>
                     </div>
                   </div>
                   <div className="text-right">
-                    <span className="font-bold text-white font-mono">{item.count}</span>
-                    <span className="text-[10px] text-gray-400 block">servings</span>
+                    <span className="font-bold text-foreground font-mono">{item.count}</span>
+                    <span className="text-[10px] text-muted-foreground block">servings</span>
                   </div>
                 </div>
               ))}
+              {(!stats?.mostConsumedFoods || stats.mostConsumedFoods.length === 0) && (
+                <p className="text-xs text-muted-foreground">No meal history has been recorded.</p>
+              )}
             </div>
           </div>
 
           {/* Diet Preferences Distribution */}
-          <div className="p-6 rounded-2xl bg-white/[0.02] border border-white/5 space-y-4">
-            <h3 className="text-sm font-bold text-white pb-2 border-b border-white/5">
+          <div className="p-6 rounded-2xl bg-muted border border-border space-y-4">
+            <h3 className="text-sm font-bold text-foreground pb-2 border-b border-border">
               Cohort Dietary Preferences
             </h3>
 
-            <div className="space-y-4 py-2 text-xs">
-              <div>
-                <div className="flex justify-between font-semibold text-white mb-1">
-                  <span>Vegetarian Students (68%)</span>
-                  <span className="font-mono text-emerald-400">231 Students</span>
-                </div>
-                <div className="w-full bg-white/5 h-2 rounded-full overflow-hidden">
-                  <div className="bg-emerald-500 h-full w-[68%]" />
-                </div>
-              </div>
-
-              <div>
-                <div className="flex justify-between font-semibold text-white mb-1">
-                  <span>Eggetarian Students (18%)</span>
-                  <span className="font-mono text-amber-400">61 Students</span>
-                </div>
-                <div className="w-full bg-white/5 h-2 rounded-full overflow-hidden">
-                  <div className="bg-amber-400 h-full w-[18%]" />
-                </div>
-              </div>
-
-              <div>
-                <div className="flex justify-between font-semibold text-white mb-1">
-                  <span>Non-Vegetarian Students (14%)</span>
-                  <span className="font-mono text-sky-400">48 Students</span>
-                </div>
-                <div className="w-full bg-white/5 h-2 rounded-full overflow-hidden">
-                  <div className="bg-sky-400 h-full w-[14%]" />
-                </div>
-              </div>
-            </div>
-
-            <div className="p-3.5 rounded-xl bg-emerald-950/20 border border-emerald-500/20 text-xs text-gray-300">
-              <span className="font-bold text-emerald-400 block mb-0.5">Kitchen Forecasting Note:</span>
-              High vegetarian demand requires maintaining sufficient paneer, dal, and chole stocks for dinner cycles to satisfy student macro targets.
-            </div>
+            <p className="py-2 text-xs text-muted-foreground">
+              Dietary distribution will appear when profile preferences have been collected.
+            </p>
           </div>
         </div>
       )}
 
       {/* TAB 2: FOOD MASTER DATABASE */}
       {activeTab === 'FOOD_DB' && (
-        <div className="p-6 rounded-2xl bg-white/[0.02] border border-white/5 space-y-4">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-white/5">
+        <div className="p-6 rounded-2xl bg-muted border border-border space-y-4">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-border">
             <div>
-              <h3 className="text-sm font-bold text-white">Food Master Repository ({foods.length} Dishes)</h3>
-              <p className="text-xs text-gray-400">Caloric and macronutrient reference data used by AI tray mapping.</p>
+              <h3 className="text-sm font-bold text-foreground">Food Master Repository ({foods.length} Dishes)</h3>
+              <p className="text-xs text-muted-foreground">Caloric and macronutrient reference data used by AI tray mapping.</p>
             </div>
 
             <div className="flex items-center gap-2">
               <div className="relative">
-                <Search className="w-4 h-4 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                <Search className="w-4 h-4 text-muted-foreground absolute left-3 top-1/2 -translate-y-1/2" />
                 <input
                   type="text"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                   placeholder="Search database..."
-                  className="bg-white/5 border border-white/10 rounded-xl pl-9 pr-3 py-1.5 text-xs text-white placeholder-gray-500 focus:outline-none focus:border-emerald-500"
+                  className="bg-muted border border-border rounded-xl pl-9 pr-3 py-1.5 text-xs text-foreground placeholder-gray-500 focus:outline-none focus:border-emerald-500"
                 />
               </div>
 
@@ -306,7 +278,7 @@ export function AdminDashboardView() {
 
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs">
-              <thead className="bg-white/5 text-gray-400 font-mono">
+              <thead className="bg-muted text-muted-foreground font-mono">
                 <tr>
                   <th className="p-2.5 rounded-l-lg">Dish Name</th>
                   <th className="p-2.5">Category</th>
@@ -320,12 +292,12 @@ export function AdminDashboardView() {
               </thead>
               <tbody className="divide-y divide-white/5">
                 {filteredFoods.slice(0, 20).map((food) => (
-                  <tr key={food.id} className="hover:bg-white/[0.02]">
-                    <td className="p-2.5 font-semibold text-white">{food.name}</td>
-                    <td className="p-2.5"><span className="px-1.5 py-0.5 rounded bg-white/5 font-mono text-[10px] text-gray-400">{food.category}</span></td>
-                    <td className="p-2.5 text-gray-400">{food.dietType}</td>
+                  <tr key={food.id} className="hover:bg-muted">
+                    <td className="p-2.5 font-semibold text-foreground">{food.name}</td>
+                    <td className="p-2.5"><span className="px-1.5 py-0.5 rounded bg-muted font-mono text-[10px] text-muted-foreground">{food.category}</span></td>
+                    <td className="p-2.5 text-muted-foreground">{food.dietType}</td>
                     <td className="p-2.5 font-mono">{food.servingSize}{food.servingUnit}</td>
-                    <td className="p-2.5 font-mono font-bold text-white">{food.calories} kcal</td>
+                    <td className="p-2.5 font-mono font-bold text-foreground">{food.calories} kcal</td>
                     <td className="p-2.5 font-mono text-emerald-400 font-bold">{food.protein}g</td>
                     <td className="p-2.5 font-mono text-sky-400">{food.carbohydrates}g</td>
                     <td className="p-2.5 font-mono text-amber-400">{food.fat}g</td>
@@ -339,27 +311,27 @@ export function AdminDashboardView() {
 
       {/* TAB 3: SYSTEM AUDIT LOGS */}
       {activeTab === 'AUDIT_LOGS' && (
-        <div className="p-6 rounded-2xl bg-white/[0.02] border border-white/5 space-y-4">
-          <div className="pb-3 border-b border-white/5">
-            <h3 className="text-sm font-bold text-white flex items-center gap-2">
+        <div className="p-6 rounded-2xl bg-muted border border-border space-y-4">
+          <div className="pb-3 border-b border-border">
+            <h3 className="text-sm font-bold text-foreground flex items-center gap-2">
               <ShieldCheck className="w-4 h-4 text-emerald-400" />
               Security & Audit Trail
             </h3>
-            <p className="text-xs text-gray-400">
+            <p className="text-xs text-muted-foreground">
               Immutable activity log of account access, menu edits, and database updates.
             </p>
           </div>
 
           <div className="space-y-2">
             {auditLogs.map((log) => (
-              <div key={log.id} className="p-3 rounded-xl bg-white/[0.02] border border-white/5 text-xs flex items-center justify-between gap-4 font-mono">
+              <div key={log.id} className="p-3 rounded-xl bg-muted border border-border text-xs flex items-center justify-between gap-4 font-mono">
                 <div className="flex items-center gap-3">
                   <span className="text-[10px] px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300 font-bold">
                     {log.action}
                   </span>
-                  <span className="text-gray-300 font-sans">{log.details}</span>
+                  <span className="text-theme-secondary font-sans">{log.details}</span>
                 </div>
-                <span className="text-[11px] text-gray-400 flex-shrink-0">
+                <span className="text-[11px] text-muted-foreground flex-shrink-0">
                   {new Date(log.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })}
                 </span>
               </div>
@@ -370,109 +342,22 @@ export function AdminDashboardView() {
 
       {/* TAB 4: FOOD WASTE ANALYTICS */}
       {activeTab === 'FOOD_WASTE' && (
-        <div className="space-y-6">
-          <div className="p-6 rounded-2xl bg-white/[0.02] border border-white/5 space-y-4">
-            <div className="pb-3 border-b border-white/5 flex items-center justify-between">
-              <div>
-                <h3 className="text-sm font-bold text-white flex items-center gap-2">
-                  <Trash2 className="w-4 h-4 text-amber-400" />
-                  Food Waste Analytics & Tray Plate Audits
-                </h3>
-                <p className="text-xs text-gray-400">
-                  Pre-meal vs post-meal volumetric differential tracking calibrated for IIM Sambalpur dining trays.
-                </p>
-              </div>
-              <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-amber-950 border border-amber-500/20 text-amber-300">
-                Eco-Mess Monitoring
-              </span>
-            </div>
-
-            {/* Waste Metrics Grid */}
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs font-mono">
-              <div className="p-3.5 rounded-xl bg-white/[0.02] border border-white/5">
-                <span className="text-gray-400 text-[10px] block">Avg Waste Per Tray</span>
-                <span className="text-xl font-bold text-white block mt-0.5">42.5 g</span>
-                <span className="text-[10px] text-emerald-400">8.4% (Below 10% target)</span>
-              </div>
-
-              <div className="p-3.5 rounded-xl bg-white/[0.02] border border-white/5">
-                <span className="text-gray-400 text-[10px] block">Daily Total Waste</span>
-                <span className="text-xl font-bold text-white block mt-0.5">14.2 kg</span>
-                <span className="text-[10px] text-amber-400">-3.8 kg vs last month</span>
-              </div>
-
-              <div className="p-3.5 rounded-xl bg-white/[0.02] border border-white/5">
-                <span className="text-gray-400 text-[10px] block">Most Wasted Dish</span>
-                <span className="text-base font-bold text-white block mt-0.5">Steamed Rice</span>
-                <span className="text-[10px] text-rose-400">62% of plate waste</span>
-              </div>
-
-              <div className="p-3.5 rounded-xl bg-white/[0.02] border border-white/5">
-                <span className="text-gray-400 text-[10px] block">Zero-Waste Dishes</span>
-                <span className="text-base font-bold text-white block mt-0.5">Paneer & Sweets</span>
-                <span className="text-[10px] text-emerald-400">&lt; 1.0% remaining</span>
-              </div>
-            </div>
-
-            {/* Waste Breakdown Table */}
-            <div className="overflow-x-auto pt-2">
-              <table className="w-full text-left text-xs">
-                <thead className="bg-white/5 text-gray-400 font-mono">
-                  <tr>
-                    <th className="p-2.5 rounded-l-lg">Dish Category</th>
-                    <th className="p-2.5">Avg Served</th>
-                    <th className="p-2.5">Avg Leftover</th>
-                    <th className="p-2.5">Waste %</th>
-                    <th className="p-2.5 rounded-r-lg">Kitchen Recommendation</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-white/5 font-mono">
-                  <tr className="hover:bg-white/[0.02]">
-                    <td className="p-2.5 font-bold text-white font-sans">Steamed / Jeera Rice</td>
-                    <td className="p-2.5">180g</td>
-                    <td className="p-2.5 text-rose-400 font-bold">28g</td>
-                    <td className="p-2.5 text-rose-400 font-bold">15.5%</td>
-                    <td className="p-2.5 font-sans text-gray-300">Offer 120g starter portion with free second scoops</td>
-                  </tr>
-                  <tr className="hover:bg-white/[0.02]">
-                    <td className="p-2.5 font-bold text-white font-sans">Tawa Roti</td>
-                    <td className="p-2.5">3 pcs (105g)</td>
-                    <td className="p-2.5 text-amber-400">12g (0.3 pc)</td>
-                    <td className="p-2.5 text-amber-400">11.4%</td>
-                    <td className="p-2.5 font-sans text-gray-300">Serve rotis on-demand rather than pre-plating on tray</td>
-                  </tr>
-                  <tr className="hover:bg-white/[0.02]">
-                    <td className="p-2.5 font-bold text-white font-sans">Arhar Dal / Sambar</td>
-                    <td className="p-2.5">150g</td>
-                    <td className="p-2.5 text-emerald-400">8g</td>
-                    <td className="p-2.5 text-emerald-400">5.3%</td>
-                    <td className="p-2.5 font-sans text-gray-300">Optimal portioning maintained</td>
-                  </tr>
-                  <tr className="hover:bg-white/[0.02]">
-                    <td className="p-2.5 font-bold text-white font-sans">Paneer Lababdar</td>
-                    <td className="p-2.5">160g</td>
-                    <td className="p-2.5 text-emerald-400">&lt; 2g</td>
-                    <td className="p-2.5 text-emerald-400">1.2%</td>
-                    <td className="p-2.5 font-sans text-gray-300">High satisfaction; zero waste reported</td>
-                  </tr>
-                </tbody>
-              </table>
-            </div>
-          </div>
+        <div className="rounded-2xl border border-border bg-muted p-6 text-sm text-muted-foreground">
+          No food waste records have been collected.
         </div>
       )}
 
       {/* TAB 5: SYSTEM HEALTH DASHBOARD */}
       {activeTab === 'SYSTEM_HEALTH' && (
         <div className="space-y-6">
-          <div className="p-6 rounded-2xl bg-white/[0.02] border border-white/5 space-y-4">
-            <div className="pb-3 border-b border-white/5 flex items-center justify-between">
+          <div className="p-6 rounded-2xl bg-muted border border-border space-y-4">
+            <div className="pb-3 border-b border-border flex items-center justify-between">
               <div>
-                <h3 className="text-sm font-bold text-white flex items-center gap-2">
+                <h3 className="text-sm font-bold text-foreground flex items-center gap-2">
                   <Server className="w-4 h-4 text-emerald-400" />
                   HealthMate Backend System & Model Health
                 </h3>
-                <p className="text-xs text-gray-400">
+                <p className="text-xs text-muted-foreground">
                   Real-time operational status of AI microservices, inference latency, and SQLite schema state.
                 </p>
               </div>
@@ -482,58 +367,49 @@ export function AdminDashboardView() {
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
-              <div className="p-3.5 rounded-xl bg-white/[0.02] border border-emerald-500/30 space-y-1">
+              <div className="p-3.5 rounded-xl bg-muted border border-emerald-500/30 space-y-1">
                 <div className="flex items-center justify-between">
-                  <span className="font-bold text-white">Food Detection (YOLO)</span>
+                  <span className="font-bold text-foreground">Food Detection (YOLO)</span>
                   <CheckCircle2 className="w-4 h-4 text-emerald-400" />
                 </div>
                 <span className="text-[10px] font-mono text-emerald-400 block">Status: READY (28ms inference)</span>
-                <span className="text-[10px] text-gray-400 block">Trained on Indian dining tray dataset</span>
+                <span className="text-[10px] text-muted-foreground block">Trained on Indian dining tray dataset</span>
               </div>
 
-              <div className="p-3.5 rounded-xl bg-white/[0.02] border border-emerald-500/30 space-y-1">
+              <div className="p-3.5 rounded-xl bg-muted border border-emerald-500/30 space-y-1">
                 <div className="flex items-center justify-between">
-                  <span className="font-bold text-white">Menu Intelligence</span>
+                  <span className="font-bold text-foreground">Menu Intelligence</span>
                   <CheckCircle2 className="w-4 h-4 text-emerald-400" />
                 </div>
                 <span className="text-[10px] font-mono text-emerald-400 block">Status: SYNCHRONIZED</span>
-                <span className="text-[10px] text-gray-400 block">IIM Sambalpur 4-Week Cyclic Mess Menu</span>
+                <span className="text-[10px] text-muted-foreground block">IIM Sambalpur 4-Week Cyclic Mess Menu</span>
               </div>
 
-              <div className="p-3.5 rounded-xl bg-white/[0.02] border border-emerald-500/30 space-y-1">
+              <div className="p-3.5 rounded-xl bg-muted border border-emerald-500/30 space-y-1">
                 <div className="flex items-center justify-between">
-                  <span className="font-bold text-white">Depth & Volume Calibrator</span>
+                  <span className="font-bold text-foreground">Depth & Volume Calibrator</span>
                   <CheckCircle2 className="w-4 h-4 text-emerald-400" />
                 </div>
                 <span className="text-[10px] font-mono text-emerald-400 block">Status: CALIBRATED (5-Slot SS)</span>
-                <span className="text-[10px] text-gray-400 block">Monocular depth + stainless steel tray profile</span>
+                <span className="text-[10px] text-muted-foreground block">Monocular depth + stainless steel tray profile</span>
               </div>
 
-              <div className="p-3.5 rounded-xl bg-white/[0.02] border border-emerald-500/30 space-y-1">
+              <div className="p-3.5 rounded-xl bg-muted border border-emerald-500/30 space-y-1">
                 <div className="flex items-center justify-between">
-                  <span className="font-bold text-white">Nutrition Engine</span>
+                  <span className="font-bold text-foreground">Nutrition Engine</span>
                   <CheckCircle2 className="w-4 h-4 text-emerald-400" />
                 </div>
                 <span className="text-[10px] font-mono text-emerald-400 block">Status: CONNECTED (CSV Database)</span>
-                <span className="text-[10px] text-gray-400 block">50+ mess dishes + outside commercial items</span>
+                <span className="text-[10px] text-muted-foreground block">50+ mess dishes + outside commercial items</span>
               </div>
 
-              <div className="p-3.5 rounded-xl bg-white/[0.02] border border-emerald-500/30 space-y-1">
+              <div className="p-3.5 rounded-xl bg-muted border border-emerald-500/30 space-y-1">
                 <div className="flex items-center justify-between">
-                  <span className="font-bold text-white">Life Events Planning Engine</span>
-                  <CheckCircle2 className="w-4 h-4 text-emerald-400" />
-                </div>
-                <span className="text-[10px] font-mono text-emerald-400 block">Status: ACTIVE (10 Life Events)</span>
-                <span className="text-[10px] text-gray-400 block">Safety floor: 1500 kcal M / 1200 kcal F</span>
-              </div>
-
-              <div className="p-3.5 rounded-xl bg-white/[0.02] border border-emerald-500/30 space-y-1">
-                <div className="flex items-center justify-between">
-                  <span className="font-bold text-white">Database & Migrations</span>
+                  <span className="font-bold text-foreground">Database & Migrations</span>
                   <CheckCircle2 className="w-4 h-4 text-emerald-400" />
                 </div>
                 <span className="text-[10px] font-mono text-emerald-400 block">Status: VERIFIED (SQLite 3)</span>
-                <span className="text-[10px] text-gray-400 block">21/21 integration tests passing</span>
+                <span className="text-[10px] text-muted-foreground block">21/21 integration tests passing</span>
               </div>
             </div>
           </div>
@@ -543,93 +419,149 @@ export function AdminDashboardView() {
       {/* Add Dish Modal */}
       {showAddFoodModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm">
-          <div className="bg-[#0f151b] border border-white/10 rounded-2xl max-w-md w-full p-6 text-white shadow-2xl space-y-4 text-xs">
-            <div className="flex justify-between items-center pb-2 border-b border-white/10">
+          <div className="bg-card border border-border rounded-2xl max-w-md w-full p-6 text-foreground shadow-2xl space-y-4 text-xs">
+            <div className="flex justify-between items-center pb-2 border-b border-border">
               <h3 className="text-sm font-bold">Add Dish to Master Repository</h3>
-              <button onClick={() => setShowAddFoodModal(false)} className="text-gray-400 hover:text-white">
+              <button onClick={() => setShowAddFoodModal(false)} className="text-muted-foreground hover:text-foreground">
                 <X className="w-4 h-4" />
               </button>
             </div>
 
             <div className="space-y-3">
               <div>
-                <label className="text-gray-400 block mb-1">Dish Name</label>
+                <label className="text-muted-foreground block mb-1">Dish Name</label>
                 <input
                   type="text"
                   value={newFood.name}
                   onChange={(e) => setNewFood({ ...newFood, name: e.target.value })}
                   placeholder="e.g. Soya Chaap Curry"
-                  className="w-full bg-white/5 border border-white/10 rounded-xl px-3 py-2 text-white"
+                  className="w-full bg-muted border border-border rounded-xl px-3 py-2 text-foreground"
                 />
               </div>
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="text-gray-400 block mb-1">Category</label>
+                  <label className="text-muted-foreground block mb-1">Category</label>
                   <select
                     value={newFood.category}
                     onChange={(e) => setNewFood({ ...newFood, category: e.target.value })}
-                    className="w-full bg-white/5 border border-white/10 rounded-xl px-3 py-2 text-white"
+                    className="w-full bg-muted border border-border rounded-xl px-3 py-2 text-foreground"
                   >
-                    <option value="Rice" className="bg-[#0c1116]">Rice</option>
-                    <option value="Dal" className="bg-[#0c1116]">Dal</option>
-                    <option value="Paneer" className="bg-[#0c1116]">Paneer</option>
-                    <option value="Sabji" className="bg-[#0c1116]">Sabji</option>
-                    <option value="Non-Veg" className="bg-[#0c1116]">Non-Veg</option>
-                    <option value="Bread" className="bg-[#0c1116]">Bread</option>
-                    <option value="Dairy" className="bg-[#0c1116]">Dairy</option>
-                    <option value="Dessert" className="bg-[#0c1116]">Dessert</option>
+                    <option value="" className="bg-card">Select category</option>
+                    <option value="Rice" className="bg-card">Rice</option>
+                    <option value="Dal" className="bg-card">Dal</option>
+                    <option value="Paneer" className="bg-card">Paneer</option>
+                    <option value="Sabji" className="bg-card">Sabji</option>
+                    <option value="Non-Veg" className="bg-card">Non-Veg</option>
+                    <option value="Bread" className="bg-card">Bread</option>
+                    <option value="Dairy" className="bg-card">Dairy</option>
+                    <option value="Dessert" className="bg-card">Dessert</option>
                   </select>
                 </div>
                 <div>
-                  <label className="text-gray-400 block mb-1">Calories (kcal)</label>
+                  <label className="text-muted-foreground block mb-1">Diet Type</label>
+                  <select
+                    value={newFood.dietType}
+                    onChange={(e) => setNewFood({ ...newFood, dietType: e.target.value })}
+                    className="w-full bg-muted border border-border rounded-xl px-3 py-2 text-foreground"
+                  >
+                    <option value="" className="bg-card">Select diet type</option>
+                    <option value="VEGETARIAN" className="bg-card">Vegetarian</option>
+                    <option value="EGGETARIAN" className="bg-card">Eggetarian</option>
+                    <option value="NON_VEGETARIAN" className="bg-card">Non-vegetarian</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="text-muted-foreground block mb-1">Serving Size</label>
                   <input
                     type="number"
+                    min="0"
+                    step="0.1"
+                    required
+                    value={newFood.servingSize}
+                    onChange={(e) => setNewFood({ ...newFood, servingSize: e.target.value })}
+                    className="w-full bg-muted border border-border rounded-xl px-3 py-2 text-foreground"
+                  />
+                </div>
+                <div>
+                  <label className="text-muted-foreground block mb-1">Serving Unit</label>
+                  <input
+                    type="text"
+                    required
+                    value={newFood.servingUnit}
+                    onChange={(e) => setNewFood({ ...newFood, servingUnit: e.target.value })}
+                    className="w-full bg-muted border border-border rounded-xl px-3 py-2 text-foreground"
+                  />
+                </div>
+                <div>
+                  <label className="text-muted-foreground block mb-1">Calories (kcal)</label>
+                  <input
+                    type="number"
+                    min="0"
+                    required
                     value={newFood.calories}
-                    onChange={(e) => setNewFood({ ...newFood, calories: parseFloat(e.target.value) || 0 })}
-                    className="w-full bg-white/5 border border-white/10 rounded-xl px-3 py-2 text-white"
+                    onChange={(e) => setNewFood({ ...newFood, calories: e.target.value })}
+                    className="w-full bg-muted border border-border rounded-xl px-3 py-2 text-foreground"
                   />
                 </div>
               </div>
 
-              <div className="grid grid-cols-3 gap-3">
+              <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
                 <div>
-                  <label className="text-gray-400 block mb-1">Protein (g)</label>
+                  <label className="text-muted-foreground block mb-1">Protein (g)</label>
                   <input
                     type="number"
                     step="0.1"
+                    min="0"
+                    required
                     value={newFood.protein}
-                    onChange={(e) => setNewFood({ ...newFood, protein: parseFloat(e.target.value) || 0 })}
-                    className="w-full bg-white/5 border border-white/10 rounded-xl px-3 py-2 text-white"
+                    onChange={(e) => setNewFood({ ...newFood, protein: e.target.value })}
+                    className="w-full bg-muted border border-border rounded-xl px-3 py-2 text-foreground"
                   />
                 </div>
                 <div>
-                  <label className="text-gray-400 block mb-1">Carbs (g)</label>
+                  <label className="text-muted-foreground block mb-1">Carbs (g)</label>
                   <input
                     type="number"
                     step="0.1"
+                    min="0"
+                    required
                     value={newFood.carbohydrates}
-                    onChange={(e) => setNewFood({ ...newFood, carbohydrates: parseFloat(e.target.value) || 0 })}
-                    className="w-full bg-white/5 border border-white/10 rounded-xl px-3 py-2 text-white"
+                    onChange={(e) => setNewFood({ ...newFood, carbohydrates: e.target.value })}
+                    className="w-full bg-muted border border-border rounded-xl px-3 py-2 text-foreground"
                   />
                 </div>
                 <div>
-                  <label className="text-gray-400 block mb-1">Fat (g)</label>
+                  <label className="text-muted-foreground block mb-1">Fat (g)</label>
                   <input
                     type="number"
                     step="0.1"
+                    min="0"
+                    required
                     value={newFood.fat}
-                    onChange={(e) => setNewFood({ ...newFood, fat: parseFloat(e.target.value) || 0 })}
-                    className="w-full bg-white/5 border border-white/10 rounded-xl px-3 py-2 text-white"
+                    onChange={(e) => setNewFood({ ...newFood, fat: e.target.value })}
+                    className="w-full bg-muted border border-border rounded-xl px-3 py-2 text-foreground"
+                  />
+                </div>
+                <div>
+                  <label className="text-muted-foreground block mb-1">Fiber (g)</label>
+                  <input
+                    type="number"
+                    step="0.1"
+                    min="0"
+                    required
+                    value={newFood.fiber}
+                    onChange={(e) => setNewFood({ ...newFood, fiber: e.target.value })}
+                    className="w-full bg-muted border border-border rounded-xl px-3 py-2 text-foreground"
                   />
                 </div>
               </div>
             </div>
 
-            <div className="flex justify-end gap-2 pt-3 border-t border-white/10">
+            <div className="flex justify-end gap-2 pt-3 border-t border-border">
               <button
                 onClick={() => setShowAddFoodModal(false)}
-                className="px-3.5 py-1.5 text-gray-400 hover:text-white"
+                className="px-3.5 py-1.5 text-muted-foreground hover:text-foreground"
               >
                 Cancel
               </button>

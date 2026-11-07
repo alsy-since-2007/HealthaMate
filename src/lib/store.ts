@@ -7,6 +7,17 @@ const STORAGE_KEYS = {
   token: 'healthmate_token',
   user: 'healthmate_user',
   viewStage: 'healthmate_view_stage',
+  theme: 'healthmate-theme',
+};
+
+type Theme = 'dark' | 'light';
+
+const applyTheme = (theme: Theme) => {
+  if (typeof document === 'undefined') return;
+  const root = document.documentElement;
+  root.classList.toggle('light', theme === 'light');
+  root.classList.toggle('dark', theme === 'dark');
+  root.dataset.theme = theme;
 };
 
 const defaultConsent: ConsentPreferences = {
@@ -52,7 +63,7 @@ interface AppState {
   currentUser: User | null;
   sessionToken: string | null;
   isAuthenticated: boolean;
-  setCurrentUser: (user: User | null, token?: string) => void;
+  setCurrentUser: (user: User | null, token?: string, stage?: ViewStage) => void;
   updateCurrentUserProfile: (profile: Profile) => void;
   logout: () => void;
   hydrate: () => void;
@@ -94,7 +105,7 @@ export const useAppStore = create<AppState>((set) => ({
   currentUser: null,
   sessionToken: null,
   isAuthenticated: false,
-  setCurrentUser: (user, token) => {
+  setCurrentUser: (user, token, stage = 'app') => {
     const nextToken = token || null;
     if (typeof window !== 'undefined') {
       if (nextToken) {
@@ -107,13 +118,22 @@ export const useAppStore = create<AppState>((set) => ({
       } else {
         localStorage.removeItem(STORAGE_KEYS.user);
       }
-      localStorage.setItem(STORAGE_KEYS.viewStage, JSON.stringify(user ? 'app' : 'landing'));
+      localStorage.setItem(STORAGE_KEYS.viewStage, JSON.stringify(user ? stage : 'landing'));
     }
-    set({
-      currentUser: user,
-      sessionToken: nextToken,
-      isAuthenticated: !!user && !!nextToken,
-      viewStage: user && nextToken ? 'app' : 'landing'
+    set((state) => {
+      const isNewUser = !!user && state.currentUser?.id !== user.id;
+      if (isNewUser && typeof window !== 'undefined') {
+        localStorage.setItem('healthmate_hydration_ml', '0');
+        localStorage.setItem('healthmate_unread_notifications', '0');
+      }
+      return {
+        currentUser: user,
+        sessionToken: nextToken,
+        isAuthenticated: !!user && !!nextToken,
+        viewStage: user && nextToken ? stage : 'landing',
+        hydrationLoggedMl: isNewUser ? 0 : state.hydrationLoggedMl,
+        unreadNotifications: isNewUser ? 0 : state.unreadNotifications,
+      };
     });
   },
 
@@ -127,18 +147,25 @@ export const useAppStore = create<AppState>((set) => ({
       localStorage.removeItem(STORAGE_KEYS.token);
       localStorage.removeItem(STORAGE_KEYS.user);
       localStorage.removeItem(STORAGE_KEYS.viewStage);
+      localStorage.removeItem('healthmate_hydration_ml');
+      localStorage.removeItem('healthmate_unread_notifications');
     }
     set({
       currentUser: null,
       sessionToken: null,
       isAuthenticated: false,
-      viewStage: 'landing'
+      viewStage: 'landing',
+      hydrationLoggedMl: 0,
+      unreadNotifications: 0
     });
   },
 
   hydrate: () => {
     if (typeof window === 'undefined') return;
 
+    const savedTheme = localStorage.getItem(STORAGE_KEYS.theme);
+    const theme: Theme = savedTheme === 'light' ? 'light' : 'dark';
+    applyTheme(theme);
     const persistedUser = readStorageItem<User | null>(STORAGE_KEYS.user, null);
     const persistedToken = readPlainString(STORAGE_KEYS.token, null);
     const savedStage = getPersistedViewStage();
@@ -155,8 +182,9 @@ export const useAppStore = create<AppState>((set) => ({
       sessionToken: persistedToken,
       isAuthenticated: !!persistedToken && !!persistedUser,
       consent: readStorageItem<ConsentPreferences | null>('healthmate_consent', defaultConsent),
-      hydrationLoggedMl: readStorageItem<number>('healthmate_hydration_ml', 2300),
-      unreadNotifications: readStorageItem<number>('healthmate_unread_notifications', 3),
+      hydrationLoggedMl: readStorageItem<number>('healthmate_hydration_ml', 0),
+      unreadNotifications: readStorageItem<number>('healthmate_unread_notifications', 0),
+      theme,
       activePersonaId: 'alsy'
     });
   },
@@ -170,8 +198,17 @@ export const useAppStore = create<AppState>((set) => ({
   setViewMode: (viewMode) => set({ viewMode }),
 
   theme: 'dark',
-  toggleTheme: () => set((state) => ({ theme: state.theme === 'dark' ? 'light' : 'dark' })),
-  setTheme: (theme) => set({ theme }),
+  toggleTheme: () => {
+    const theme = useAppStore.getState().theme === 'dark' ? 'light' : 'dark';
+    applyTheme(theme);
+    if (typeof window !== 'undefined') localStorage.setItem(STORAGE_KEYS.theme, theme);
+    set({ theme });
+  },
+  setTheme: (theme) => {
+    applyTheme(theme);
+    if (typeof window !== 'undefined') localStorage.setItem(STORAGE_KEYS.theme, theme);
+    set({ theme });
+  },
 
   hasSeenSplash: false,
   setHasSeenSplash: (hasSeenSplash) => set({ hasSeenSplash }),
@@ -184,7 +221,7 @@ export const useAppStore = create<AppState>((set) => ({
   setSelectedMealType: (selectedMealType) => set({ selectedMealType }),
   clearActiveTray: () => set({ activeTrayImage: null, detectedPredictions: [] }),
 
-  hydrationLoggedMl: 2300,
+  hydrationLoggedMl: 0,
   addHydration: (amountMl) =>
     set((state) => ({ hydrationLoggedMl: state.hydrationLoggedMl + amountMl })),
   resetHydration: () => set({ hydrationLoggedMl: 0 }),

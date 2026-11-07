@@ -1,20 +1,12 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
-import { motion } from 'framer-motion';
 import {
   Sparkles,
   Camera,
   Activity,
-  Flame,
   Scale,
-  Calendar,
-  Clock,
   ChevronRight,
-  TrendingUp,
-  Beef,
-  Droplets,
-  Layers
 } from 'lucide-react';
 import { useAppStore } from '@/lib/store';
 import { HealthScoreRing } from '@/components/widgets/health-score-ring';
@@ -23,13 +15,11 @@ import { HydrationTracker } from '@/components/widgets/hydration-tracker';
 import { TodaysMenuWidget } from '@/components/widgets/todays-menu-widget';
 import { RecommendationCard } from '@/components/widgets/recommendation-card';
 import { InsightsFeed } from '@/components/widgets/insights-feed';
-import { HealthInsight, MealUploadRecord, Profile, RecommendationItem } from '@/lib/types';
+import { MealUploadRecord, Profile, RecommendationItem } from '@/lib/types';
 import { ProfileService } from '@/services/profile.service';
 import { HealthService, HealthScoreData } from '@/services/health.service';
 import { RecommendationService } from '@/services/recommendation.service';
 import { HistoryService } from '@/services/history.service';
-import { PlanningService, PlanningEventType, DailyPlanResponse } from '@/services/planning.service';
-import { ShieldCheck, Dumbbell, PartyPopper, UtensilsCrossed, Moon, BookOpen, RotateCcw } from 'lucide-react';
 
 interface StudentDashboardProps {
   onScanClick: () => void;
@@ -42,121 +32,79 @@ export function StudentDashboard({
   onNavigateTab,
   mealHistory: propMealHistory
 }: StudentDashboardProps) {
-  const { currentUser, updateCurrentUserProfile } = useAppStore();
+  const { currentUser, updateCurrentUserProfile, setViewStage } = useAppStore();
 
   const [liveProfile, setLiveProfile] = useState<Profile | null>(currentUser?.profile || null);
+  const [isLoadingProfile, setIsLoadingProfile] = useState(true);
   const [healthScoreData, setHealthScoreData] = useState<HealthScoreData | null>(null);
   const [recommendations, setRecommendations] = useState<RecommendationItem[]>([]);
   const [todayConsumed, setTodayConsumed] = useState({
-    calories: 1850,
-    protein: 74,
-    carbs: 232,
-    fat: 58,
-    fiber: 24,
-    hydrationMl: 2300
+    calories: 0,
+    protein: 0,
+    carbs: 0,
+    fat: 0,
+    fiber: 0
   });
   const [recentMeals, setRecentMeals] = useState<MealUploadRecord[]>(propMealHistory || []);
-  const [activePlan, setActivePlan] = useState<any | null>(null);
-  const [isUpdatingPlan, setIsUpdatingPlan] = useState(false);
 
-  // Fetch all Phase 1 live data on mount
   useEffect(() => {
     let isMounted = true;
 
-    // 1. Fetch Profile
-    ProfileService.getProfile()
-      .then((data) => {
-        if (isMounted && data.success && data.profile) {
-          setLiveProfile(data.profile);
-          updateCurrentUserProfile(data.profile);
-        }
-      })
-      .catch((err) => console.warn('[StudentDashboard] Profile fetch error:', err));
+    const loadProfileAndDashboard = async () => {
+      try {
+        const profileResponse = await ProfileService.getProfile();
+        if (!isMounted || !profileResponse.success || !profileResponse.profile) return;
 
-    // 2. Fetch Health Score
-    HealthService.getHealthScore()
-      .then((data) => {
-        if (isMounted && data.success && data.healthScore) {
-          setHealthScoreData(data.healthScore);
-        }
-      })
-      .catch((err) => console.warn('[StudentDashboard] HealthScore fetch error:', err));
+        const fetchedProfile = profileResponse.profile;
+        setLiveProfile(fetchedProfile);
+        updateCurrentUserProfile(fetchedProfile);
+        if (!fetchedProfile.onboardingComplete) return;
 
-    // 3. Fetch Recommendations
-    RecommendationService.getRecommendations()
-      .then((data) => {
-        if (isMounted && data.success && data.recommendations) {
-          setRecommendations(data.recommendations);
-        }
-      })
-      .catch((err) => console.warn('[StudentDashboard] Recommendations fetch error:', err));
+        const [scoreResult, recommendationResult, historyResult] = await Promise.allSettled([
+          HealthService.getHealthScore(),
+          RecommendationService.getRecommendations(),
+          HistoryService.getMealHistory(7),
+        ]);
+        if (!isMounted) return;
 
-    // 4. Fetch Meal History & Today Totals
-    HistoryService.getMealHistory(7)
-      .then((data) => {
-        if (isMounted && data.success && data.history) {
-          if (data.history.todayTotals) {
-            setTodayConsumed((prev) => ({
-              ...prev,
-              calories: Math.round(data.history.todayTotals.calories || 0),
-              protein: Math.round(data.history.todayTotals.protein || 0),
-              carbs: Math.round(data.history.todayTotals.carbs || 0),
-              fat: Math.round(data.history.todayTotals.fat || 0),
-              fiber: Math.round(data.history.todayTotals.fiber || 0)
-            }));
-          }
-          if (!propMealHistory || propMealHistory.length === 0) {
-            const allMeals: MealUploadRecord[] = [];
-            data.history.dailyRecords?.forEach((dr) => {
-              if (dr.meals) allMeals.push(...dr.meals);
+        if (scoreResult.status === 'fulfilled' && scoreResult.value.success && scoreResult.value.healthScore) {
+          setHealthScoreData(scoreResult.value.healthScore);
+        }
+        if (recommendationResult.status === 'fulfilled' && recommendationResult.value.success) {
+          setRecommendations(recommendationResult.value.recommendations || []);
+        }
+        if (historyResult.status === 'fulfilled' && historyResult.value.success && historyResult.value.history) {
+          const history = historyResult.value.history;
+          if (history.todayTotals) {
+            setTodayConsumed({
+              calories: Math.round(history.todayTotals.calories || 0),
+              protein: Math.round(history.todayTotals.protein || 0),
+              carbs: Math.round(history.todayTotals.carbs || 0),
+              fat: Math.round(history.todayTotals.fat || 0),
+              fiber: Math.round(history.todayTotals.fiber || 0),
             });
-            if (allMeals.length > 0) {
-              setRecentMeals(allMeals.slice(0, 4));
-            }
+          }
+          if (!propMealHistory?.length) {
+            const allMeals: MealUploadRecord[] = [];
+            history.dailyRecords?.forEach((record) => {
+              if (record.meals) allMeals.push(...record.meals);
+            });
+            setRecentMeals(allMeals.slice(0, 4));
           }
         }
-      })
-    // 5. Fetch Daily Life Events Plan
-    PlanningService.getTodayPlan()
-      .then((data) => {
-        if (isMounted && data.success && data.plan) {
-          setActivePlan(data.plan);
-        }
-      })
-      .catch((err) => console.warn('[StudentDashboard] Planning fetch error:', err));
+      } catch (error) {
+        console.error('[StudentDashboard] Profile fetch error:', error);
+      } finally {
+        if (isMounted) setIsLoadingProfile(false);
+      }
+    };
+
+    void loadProfileAndDashboard();
 
     return () => {
       isMounted = false;
     };
-  }, [propMealHistory]);
-
-  const handleSetPlanningEvent = async (eventType: PlanningEventType) => {
-    setIsUpdatingPlan(true);
-    try {
-      const data = await PlanningService.setPlanningEvent(eventType);
-      if (data.success && data.plan) {
-        setActivePlan(data.plan);
-      }
-    } catch (err) {
-      console.error('[StudentDashboard] Error activating planning event:', err);
-    } finally {
-      setIsUpdatingPlan(false);
-    }
-  };
-
-  const handleClearPlanningEvent = async () => {
-    setIsUpdatingPlan(true);
-    try {
-      const data = await PlanningService.clearPlanningEvent();
-      if (data.success && data.plan) {
-        setActivePlan(data.plan);
-      }
-    } catch (err) {
-      console.error('[StudentDashboard] Error clearing planning event:', err);
-    } finally {
-      setIsUpdatingPlan(false);
-    }
-  };
+  }, [propMealHistory, updateCurrentUserProfile]);
 
   const profile = liveProfile || currentUser?.profile;
   const effectiveMeals = propMealHistory && propMealHistory.length > 0 ? propMealHistory : recentMeals;
@@ -169,7 +117,7 @@ export function StudentDashboard({
     return 'Good Evening';
   };
 
-  const studentFirstName = currentUser?.name?.split(' ')[0] || 'ALSY';
+  const studentFirstName = currentUser?.name?.split(' ')[0] || 'there';
 
   // Dynamic Date string
   const todayFormattedDate = new Date().toLocaleDateString('en-US', {
@@ -179,44 +127,45 @@ export function StudentDashboard({
     year: 'numeric'
   });
 
-  const insights: HealthInsight[] = healthScoreData?.improvementSuggestions && healthScoreData.improvementSuggestions.length > 0
-    ? healthScoreData.improvementSuggestions.map((sug, idx) => ({
-        id: `ins_live_${idx}`,
-        metric: 'SCORE' as const,
-        trend: 'UP' as const,
-        percentageChange: 8,
-        title: 'Nutritional Directive',
-        description: sug,
-        impact: 'POSITIVE' as const
-      }))
-    : [
-        {
-          id: 'ins_live_def_1',
-          metric: 'PROTEIN' as const,
-          trend: 'UP' as const,
-          percentageChange: 14,
-          title: 'Protein Density Optimization',
-          description: 'Your tray logs indicate consistent selection of protein-rich legumes and paneer.',
-          impact: 'POSITIVE' as const
-        },
-        {
-          id: 'ins_live_def_2',
-          metric: 'CALORIES' as const,
-          trend: 'STABLE' as const,
-          percentageChange: 0,
-          title: 'Caloric Equilibrium Maintained',
-          description: 'Tracking within target energy expenditure for your current MBA cohort schedule.',
-          impact: 'POSITIVE' as const
-        }
-      ];
+  if (isLoadingProfile) {
+    return <div className="rounded-2xl border border-border bg-card p-8 text-sm text-muted-foreground">Loading your profile...</div>;
+  }
+
+  if (!profile?.onboardingComplete) {
+    return (
+      <section className="rounded-2xl border border-border bg-card p-8 text-center">
+        <h1 className="text-xl font-semibold text-foreground">Profile Incomplete</h1>
+        <p className="mt-2 text-sm text-muted-foreground">Complete onboarding to calculate and view your health metrics.</p>
+        <div className="mt-6 grid gap-3 text-left sm:grid-cols-2">
+          {[
+            { label: 'BMI', value: 'Not available' },
+            { label: 'Nutrition Score', value: 'Complete onboarding' },
+            { label: 'Health Score', value: 'Complete onboarding' },
+            { label: 'TDEE', value: 'Complete onboarding' },
+          ].map((item) => (
+            <div key={item.label} className="rounded-xl border border-border bg-muted p-4">
+              <p className="text-xs uppercase tracking-wide text-muted-foreground">{item.label}</p>
+              <p className="mt-2 text-sm font-semibold text-foreground">{item.value}</p>
+            </div>
+          ))}
+        </div>
+        <button
+          onClick={() => setViewStage('onboarding')}
+          className="mt-5 rounded-xl bg-emerald-400 px-5 py-2.5 text-sm font-bold text-black hover:bg-emerald-300"
+        >
+          Complete onboarding
+        </button>
+      </section>
+    );
+  }
 
   return (
     <div className="space-y-6">
       {/* Top Greeting & Campus Welcome Bar */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 p-6 rounded-2xl bg-[#0c1015] border border-white/10 relative overflow-hidden">
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 p-6 rounded-2xl bg-card border border-border relative overflow-hidden">
         <div className="space-y-1.5 relative z-10">
           <div className="flex items-center gap-2">
-            <span className="text-[11px] px-2.5 py-0.5 rounded-md bg-white/[0.03] border border-white/10 text-emerald-400 font-mono font-medium">
+            <span className="text-[11px] px-2.5 py-0.5 rounded-md bg-muted border border-border text-emerald-400 font-mono font-medium">
               IIM Sambalpur Dining Portal
             </span>
             <span className="text-[11px] text-gray-500 font-mono">
@@ -224,12 +173,12 @@ export function StudentDashboard({
             </span>
           </div>
 
-          <h1 className="text-2xl font-bold tracking-tight text-white flex items-center gap-2">
+          <h1 className="text-2xl font-bold tracking-tight text-foreground flex items-center gap-2">
             {getGreeting()}, {studentFirstName}
           </h1>
 
-          <p className="text-xs text-gray-400 max-w-xl leading-relaxed">
-            Your dining tray telemetry is synchronized with today&apos;s IIM Sambalpur mess schedule. You are tracking against your <strong>{profile?.goalType?.replace('_', ' ') || 'HEALTH'}</strong> targets.
+          <p className="text-xs text-muted-foreground max-w-xl leading-relaxed">
+            Complete your profile to view health metrics and personalized targets.
           </p>
         </div>
 
@@ -245,148 +194,88 @@ export function StudentDashboard({
         </div>
       </div>
 
-      {/* STEP 7: LIFE EVENTS PLANNING BAR */}
-      <div className="p-4 rounded-2xl bg-[#0c1015] border border-white/10 space-y-3">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
-            <Calendar className="w-4 h-4 text-emerald-400" />
-            <span className="text-xs font-bold text-white uppercase tracking-wider">
-              Life Events Planning Engine
-            </span>
-            <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-emerald-950 border border-emerald-500/20 text-emerald-300">
-              {activePlan?.activeEvent?.eventType
-                ? `Active: ${activePlan.activeEvent.eventType}`
-                : 'Standard Mess Cyclic Plan'}
-            </span>
-          </div>
-
-          {activePlan?.activeEvent && (
-            <button
-              onClick={handleClearPlanningEvent}
-              disabled={isUpdatingPlan}
-              className="text-[11px] font-mono text-gray-400 hover:text-white flex items-center gap-1 cursor-pointer transition-colors"
-            >
-              <RotateCcw className="w-3 h-3 text-emerald-400" />
-              <span>Reset to Standard Daily Plan</span>
-            </button>
-          )}
-        </div>
-
-        {/* Life Event Trigger Chips */}
-        <div className="flex flex-wrap gap-2 pt-1">
-          {[
-            { type: 'SKIP_BREAKFAST' as PlanningEventType, label: 'Skip Breakfast', icon: Clock },
-            { type: 'GYM_DAY' as PlanningEventType, label: 'Gym Day (+250 kcal, +25g P)', icon: Dumbbell },
-            { type: 'PARTY_DAY' as PlanningEventType, label: 'Party Tonight (Calorie Banking)', icon: PartyPopper },
-            { type: 'FASTING_DAY' as PlanningEventType, label: 'Fasting Today (Sattvic)', icon: Moon },
-            { type: 'OUTSIDE_FOOD' as PlanningEventType, label: 'Outside Meal', icon: UtensilsCrossed },
-            { type: 'EXAM_DAY' as PlanningEventType, label: 'Exam Day (Sustained Energy)', icon: BookOpen },
-          ].map((item) => {
-            const Icon = item.icon;
-            const isSelected = activePlan?.activeEvent?.eventType === item.type;
-
-            return (
-              <button
-                key={item.type}
-                onClick={() => handleSetPlanningEvent(item.type)}
-                disabled={isUpdatingPlan}
-                className={`px-3 py-1.5 rounded-xl text-xs font-semibold border transition-all flex items-center gap-1.5 cursor-pointer disabled:opacity-50 ${
-                  isSelected
-                    ? 'bg-emerald-500/20 border-emerald-500 text-emerald-300 shadow'
-                    : 'bg-white/[0.02] border-white/5 hover:bg-white/5 text-gray-300'
-                }`}
-              >
-                <Icon className="w-3.5 h-3.5" />
-                <span>{item.label}</span>
-              </button>
-            );
-          })}
-        </div>
-
-        {/* Active Trade-Off Explanation & Safety Floor Banner */}
-        {activePlan?.activeEvent && (
-          <div className="p-3.5 rounded-xl bg-gradient-to-r from-emerald-950/30 to-teal-950/20 border border-emerald-500/20 text-xs text-gray-300 flex items-start gap-3">
-            <ShieldCheck className="w-4 h-4 text-emerald-400 flex-shrink-0 mt-0.5" />
-            <div className="space-y-1">
-              <span className="font-bold text-white block">
-                Planning Trade-Off Directive (Target: {activePlan.dailyCalorieTarget} kcal • Safety Floor: {activePlan.safetyFloorCalories} kcal)
-              </span>
-              <p className="text-[11px] text-gray-300 leading-relaxed">
-                {activePlan.tradeOffExplanation}
-              </p>
-            </div>
-          </div>
-        )}
-      </div>
-
       {/* 4 Primary KPI Widgets Grid */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         {/* Health Score */}
-        <HealthScoreRing
-          score={healthScoreData?.overallScore || profile?.healthScore || 88}
-          title="Health Score"
-          subtitle={healthScoreData?.cohortComparison || "Top 12% in MBA Cohort"}
-          colorScheme="emerald"
-        />
+        {healthScoreData?.overallScore != null || profile.healthScore != null ? (
+          <HealthScoreRing
+            score={healthScoreData?.overallScore ?? profile.healthScore!}
+            title="Health Score"
+            subtitle="Calculated from your completed profile"
+            colorScheme="emerald"
+          />
+        ) : (
+          <div className="rounded-2xl border border-border bg-muted p-5">
+            <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Health Score</p>
+            <p className="mt-4 text-lg font-semibold text-foreground">Not available</p>
+          </div>
+        )}
 
         {/* Nutrition Score */}
-        <HealthScoreRing
-          score={healthScoreData?.subScores?.macroBalance || profile?.nutritionScore || 84}
-          title="Nutrition Score"
-          subtitle="+8 points this week"
-          colorScheme="teal"
-        />
+        {healthScoreData?.subScores?.macroBalance != null || profile.nutritionScore != null ? (
+          <HealthScoreRing
+            score={healthScoreData?.subScores?.macroBalance ?? profile.nutritionScore!}
+            title="Nutrition Score"
+            subtitle="Calculated from recorded meals"
+            colorScheme="teal"
+          />
+        ) : (
+          <div className="rounded-2xl border border-border bg-muted p-5">
+            <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Nutrition Score</p>
+            <p className="mt-4 text-lg font-semibold text-foreground">Not available</p>
+          </div>
+        )}
 
         {/* BMI Widget */}
-        <div className="p-5 rounded-2xl bg-white/[0.02] border border-white/5 hover:border-white/10 transition-all flex flex-col justify-between space-y-3">
-          <div className="flex items-center justify-between text-xs text-gray-400">
+        <div className="p-5 rounded-2xl bg-muted border border-border hover:border-border transition-all flex flex-col justify-between space-y-3">
+          <div className="flex items-center justify-between text-xs text-muted-foreground">
             <span className="font-medium tracking-wide uppercase flex items-center gap-1.5">
               <Scale className="w-3.5 h-3.5 text-emerald-400" />
               Body Mass Index
             </span>
             <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-emerald-950 border border-emerald-500/30 text-emerald-300 font-bold">
-              {profile?.bmiCategory || 'NORMAL'}
+              {profile.bmiCategory || 'Not available'}
             </span>
           </div>
 
           <div className="flex items-baseline gap-2">
-            <span className="text-3xl font-extrabold text-white tracking-tight">
-              {profile?.bmi || 23.4}
+            <span className="text-3xl font-extrabold text-foreground tracking-tight">
+              {profile.bmi ?? 'Not available'}
             </span>
-            <span className="text-xs text-gray-400 font-mono">kg/m&sup2;</span>
+            <span className="text-xs text-muted-foreground font-mono">kg/m&sup2;</span>
           </div>
 
-          <div className="text-[11px] text-gray-400 flex items-center justify-between font-mono pt-1 border-t border-white/5">
-            <span>Height: {profile?.height || 178} cm</span>
-            <span>Weight: {profile?.weight || 74} kg</span>
+          <div className="text-[11px] text-muted-foreground flex items-center justify-between font-mono pt-1 border-t border-border">
+            <span>Height: {profile.height ?? 'Not available'} cm</span>
+            <span>Weight: {profile.weight ?? 'Not available'} kg</span>
           </div>
         </div>
 
         {/* BMR / TDEE Widget */}
-        <div className="p-5 rounded-2xl bg-white/[0.02] border border-white/5 hover:border-white/10 transition-all flex flex-col justify-between space-y-3">
-          <div className="flex items-center justify-between text-xs text-gray-400">
+        <div className="p-5 rounded-2xl bg-muted border border-border hover:border-border transition-all flex flex-col justify-between space-y-3">
+          <div className="flex items-center justify-between text-xs text-muted-foreground">
             <span className="font-medium tracking-wide uppercase flex items-center gap-1.5">
               <Activity className="w-3.5 h-3.5 text-sky-400" />
               Metabolic Output
             </span>
-            <span className="text-[10px] font-mono text-gray-400">Mifflin-St Jeor</span>
+            <span className="text-[10px] font-mono text-muted-foreground">Mifflin-St Jeor</span>
           </div>
 
           <div>
             <div className="flex items-baseline gap-1.5">
-              <span className="text-2xl font-extrabold text-white tracking-tight">
-                {profile?.tdee || 2680}
+              <span className="text-2xl font-extrabold text-foreground tracking-tight">
+                {profile.tdee ?? 'Not available'}
               </span>
-              <span className="text-xs text-gray-400 font-mono">kcal TDEE</span>
+              <span className="text-xs text-muted-foreground font-mono">kcal TDEE</span>
             </div>
             <span className="text-xs text-emerald-400 font-mono block mt-0.5">
-              Base BMR: {profile?.bmr || 1730} kcal
+              Base BMR: {profile.bmr ?? 'Not available'} kcal
             </span>
           </div>
 
-          <div className="text-[11px] text-gray-400 font-mono pt-1 border-t border-white/5 flex justify-between">
-            <span>Goal: {profile?.goalType?.replace('_', ' ') || 'FAT LOSS'}</span>
-            <span className="text-emerald-400 font-semibold">{profile?.targetCalories || 2280} kcal</span>
+          <div className="text-[11px] text-muted-foreground font-mono pt-1 border-t border-border flex justify-between">
+            <span>Goal: {profile.goalType?.replace('_', ' ') || 'Not set'}</span>
+            <span className="text-emerald-400 font-semibold">{profile.targetCalories ?? 'Not available'} kcal</span>
           </div>
         </div>
       </div>
@@ -397,18 +286,18 @@ export function StudentDashboard({
         <div className="lg:col-span-2 space-y-6">
           {/* Personalized Clinical Directive Banner */}
           {recommendations.length > 0 && (
-            <div className="p-4 rounded-xl bg-[#0c1015] border border-emerald-500/30 flex items-start gap-3">
+            <div className="p-4 rounded-xl bg-card border border-emerald-500/30 flex items-start gap-3">
               <div className="w-8 h-8 rounded-lg bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center text-emerald-400 flex-shrink-0 mt-0.5">
                 <Sparkles className="w-4 h-4" />
               </div>
               <div className="space-y-0.5 flex-1 text-xs">
                 <div className="flex items-center justify-between">
-                  <span className="font-bold text-white text-xs">{recommendations[0].title}</span>
+                  <span className="font-bold text-foreground text-xs">{recommendations[0].title}</span>
                   <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-emerald-950 border border-emerald-500/20 text-emerald-300">
                     {recommendations[0].priority} Priority
                   </span>
                 </div>
-                <p className="text-gray-300 text-xs leading-relaxed">
+                <p className="text-theme-secondary text-xs leading-relaxed">
                   {recommendations[0].message}
                 </p>
               </div>
@@ -418,26 +307,26 @@ export function StudentDashboard({
           {/* Macronutrient Tracking Card */}
           <MacroCard
             caloriesConsumed={todayConsumed.calories}
-            caloriesTarget={profile?.targetCalories || 2600}
+            caloriesTarget={profile.targetCalories ?? 0}
             proteinConsumed={todayConsumed.protein}
-            proteinTarget={profile?.targetProtein || 120}
+            proteinTarget={profile.targetProtein ?? 0}
             carbsConsumed={todayConsumed.carbs}
-            carbsTarget={profile?.targetCarbs || 310}
+            carbsTarget={profile.targetCarbs ?? 0}
             fatConsumed={todayConsumed.fat}
-            fatTarget={profile?.targetFat || 70}
+            fatTarget={profile.targetFat ?? 0}
             fiberConsumed={todayConsumed.fiber}
-            fiberTarget={profile?.targetFiber || 32}
+            fiberTarget={profile.targetFiber ?? 0}
           />
 
           {/* Today's Live Mess Schedule Widget */}
           <TodaysMenuWidget onScanTrayClick={() => onScanClick()} />
 
           {/* Recent Meal History Carousel */}
-          <div className="p-6 rounded-2xl bg-white/[0.02] border border-white/5 space-y-4">
-            <div className="flex items-center justify-between pb-2 border-b border-white/5">
+          <div className="p-6 rounded-2xl bg-muted border border-border space-y-4">
+            <div className="flex items-center justify-between pb-2 border-b border-border">
               <div>
-                <h3 className="text-sm font-bold text-white">Recent Tray Logs</h3>
-                <span className="text-xs text-gray-400">Verified AI detections from IIM Sambalpur Dining</span>
+                <h3 className="text-sm font-bold text-foreground">Recent Tray Logs</h3>
+                <span className="text-xs text-muted-foreground">Verified AI detections from IIM Sambalpur Dining</span>
               </div>
               <button
                 onClick={() => onNavigateTab('analytics')}
@@ -452,29 +341,33 @@ export function StudentDashboard({
               {effectiveMeals.map((meal) => (
                 <div
                   key={meal.id}
-                  className="p-3.5 rounded-xl bg-white/[0.02] border border-white/5 hover:border-emerald-500/30 transition-all flex gap-3 text-xs group"
+                  className="p-3.5 rounded-xl bg-muted border border-border hover:border-emerald-500/30 transition-all flex gap-3 text-xs group"
                 >
-                  <img
-                    src={meal.imageUrl || 'https://images.unsplash.com/photo-1546069901-ba9599a7e63c?w=400&auto=format&fit=crop&q=80'}
-                    alt={meal.mealType}
-                    className="w-20 h-20 rounded-xl object-cover flex-shrink-0"
-                  />
+                  {meal.imageUrl ? (
+                    <img
+                      src={meal.imageUrl}
+                      alt={meal.mealType}
+                      className="w-20 h-20 rounded-xl object-cover flex-shrink-0"
+                    />
+                  ) : (
+                    <div className="w-20 h-20 rounded-xl bg-muted flex-shrink-0" aria-label="Meal image unavailable" />
+                  )}
                   <div className="min-w-0 flex-1 space-y-1">
                     <div className="flex items-center justify-between">
-                      <span className="font-bold text-white uppercase text-[11px] tracking-wide">
+                      <span className="font-bold text-foreground uppercase text-[11px] tracking-wide">
                         {meal.mealType}
                       </span>
                       <span className="text-[10px] font-mono text-emerald-400">
-                        {Math.round((meal.aiConfidence || 0.95) * 100)}% Match
+                        {meal.aiConfidence != null && `${Math.round(meal.aiConfidence * 100)}% Match`}
                       </span>
                     </div>
 
-                    <p className="text-[11px] text-gray-300 truncate">
+                    <p className="text-[11px] text-theme-secondary truncate">
                       {meal.foods.map(f => f.foodName).join(', ')}
                     </p>
 
-                    <div className="text-[10px] text-gray-400 font-mono flex items-center gap-2 pt-1 border-t border-white/5">
-                      <span className="font-bold text-white">{Math.round(meal.totalCalories)} kcal</span>
+                    <div className="text-[10px] text-muted-foreground font-mono flex items-center gap-2 pt-1 border-t border-border">
+                      <span className="font-bold text-foreground">{Math.round(meal.totalCalories)} kcal</span>
                       <span>&bull;</span>
                       <span className="text-emerald-400 font-semibold">{Math.round(meal.totalProtein)}g P</span>
                       <span>&bull;</span>
@@ -490,10 +383,10 @@ export function StudentDashboard({
         {/* Right 1 Column */}
         <div className="space-y-6">
           {/* Hydration Tracker */}
-          <HydrationTracker targetMl={profile?.waterIntakeTarget || 3000} />
+          <HydrationTracker targetMl={profile.waterIntakeTarget ?? undefined} />
 
           {/* Directives / Personalized Recommendations */}
-          <div className="p-6 rounded-2xl bg-white/[0.02] border border-white/5">
+          <div className="p-6 rounded-2xl bg-muted border border-border">
             <RecommendationCard
               recommendations={recommendations}
               onActionClick={(rec) => {
@@ -504,7 +397,7 @@ export function StudentDashboard({
           </div>
 
           {/* AI Insights Module */}
-          <InsightsFeed insights={insights} />
+          <InsightsFeed insights={[]} />
         </div>
       </div>
     </div>

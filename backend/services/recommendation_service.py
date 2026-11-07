@@ -35,11 +35,11 @@ class RecommendationService:
         day_name = (target_day or cls.get_tomorrow_day_of_week()).upper()
         active_menu = MonthlyMenu.query.filter_by(is_active=True).first()
         if not active_menu:
-            return ["Paneer Lababdar", "Navratan Dal"]
+            return []
 
         mday = MenuDay.query.filter_by(menu_id=active_menu.id, day_of_week=day_name).first()
         if not mday:
-            return ["Paneer Lababdar", "Navratan Dal"]
+            return []
 
         high_protein_items = []
         for meal in mday.meals:
@@ -49,7 +49,7 @@ class RecommendationService:
                     if food.category in ("Paneer", "Non-Veg", "Dal") or food.protein >= 8.0:
                         high_protein_items.append(f"{food.name} ({meal.meal_type.title()})")
 
-        return high_protein_items or ["Paneer Lababdar", "Navratan Dal", "Boiled Egg"]
+        return high_protein_items
 
     @classmethod
     def generate_recommendations(
@@ -67,6 +67,13 @@ class RecommendationService:
         if not profile:
             from services.user_profile_service import UserProfileService
             profile = UserProfileService.get_or_create_profile(user_id)
+        if (
+            not profile.onboarding_complete
+            or profile.target_protein is None
+            or profile.target_calories is None
+            or profile.goal_type is None
+        ):
+            return []
 
         # 1. Calculate today's consumed macros from meal history
         today_start = datetime.now(timezone.utc).replace(hour=0, minute=0, second=0, microsecond=0)
@@ -74,6 +81,8 @@ class RecommendationService:
             MealHistory.user_id == user_id,
             MealHistory.created_at >= today_start,
         ).all()
+        if not today_meals and not current_meal_macros:
+            return []
 
         today_cals = sum(m.total_calories for m in today_meals)
         today_prot = sum(m.total_protein for m in today_meals)
@@ -96,7 +105,7 @@ class RecommendationService:
         # --- A. PROTEIN GAP & MULTI-OPTION RECOMMENDATION ---
         protein_gap = profile.target_protein - today_prot
         if protein_gap > 20:
-            suggested_dish = tomorrow_protein_dishes[0] if tomorrow_protein_dishes else "Paneer Lababdar"
+            suggested_dish = tomorrow_protein_dishes[0] if tomorrow_protein_dishes else "a protein-rich dish on the published menu"
             rec_text = (
                 f"You are currently {round(protein_gap)}g short of your daily protein target "
                 f"({round(today_prot)}g consumed / {round(profile.target_protein)}g target).\n\n"

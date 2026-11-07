@@ -16,8 +16,8 @@ class HealthAnalysisService:
         gender: str,
         height: float,  # cm
         weight: float,  # kg
-        activity_level: str = "MODERATELY_ACTIVE",
-        goal_type: str = "MAINTENANCE",
+        activity_level: str,
+        goal_type: str,
     ) -> Dict[str, Any]:
         """Compute clinical BMI, Mifflin-St Jeor BMR, TDEE, and macro targets."""
         # 1. BMI Calculation
@@ -53,7 +53,9 @@ class HealthAnalysisService:
             "VERY_ACTIVE": 1.725,
             "EXTREMELY_ACTIVE": 1.9,
         }
-        multiplier = activity_multipliers.get(activity_level.upper(), 1.55)
+        if activity_level.upper() not in activity_multipliers:
+            raise ValueError("A valid activity level is required")
+        multiplier = activity_multipliers[activity_level.upper()]
         tdee = round(bmr * multiplier)
 
         # 4. Target Calories based on Goal
@@ -67,8 +69,7 @@ class HealthAnalysisService:
         elif goal_upper == "WEIGHT_GAIN":
             target_calories = tdee + 450
         else:
-            # MAINTENANCE
-            target_calories = tdee
+            raise ValueError("A valid health goal is required")
 
         # 5. Target Protein (g) based on bodyweight and goal
         if goal_upper in ("MUSCLE_GAIN", "FAT_LOSS", "BODY_RECOMPOSITION"):
@@ -78,7 +79,7 @@ class HealthAnalysisService:
         elif goal_upper == "WEIGHT_GAIN":
             protein_factor = 1.6
         else:
-            protein_factor = 1.5
+            raise ValueError("A valid health goal is required")
         target_protein = round(weight * protein_factor, 1)
 
         # 6. Target Fat (25% of calories / 9 kcal/g)
@@ -99,8 +100,6 @@ class HealthAnalysisService:
             health_score += 5.0
         health_score = int(max(50, min(99, round(health_score))))
 
-        nutrition_score = 85
-
         return {
             "bmi": bmi,
             "bmiCategory": bmi_cat,
@@ -112,7 +111,6 @@ class HealthAnalysisService:
             "targetFat": target_fat,
             "targetFiber": target_fiber,
             "healthScore": health_score,
-            "nutritionScore": nutrition_score,
         }
 
     @classmethod

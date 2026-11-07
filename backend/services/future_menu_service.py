@@ -35,10 +35,12 @@ class FutureMenuService:
     ) -> Dict[str, Any]:
         """Generate forward-planning meal suggestions combining tomorrow's menu, goals, and favorite foods."""
         user = db.session.get(User, user_id)
-        if not user or not user.profile:
-            return {"strategies": [], "tomorrowMenu": None}
+        if not user or not user.profile or not user.profile.onboarding_complete:
+            return {"error": "Complete onboarding before generating menu strategies"}
 
         profile = user.profile
+        if profile.target_calories is None or profile.target_protein is None:
+            return {"error": "Completed profile targets are required to generate menu strategies"}
         tomorrow_dow = (target_day or cls.get_tomorrow_day()).upper()
 
         # Retrieve active menu for tomorrow
@@ -62,7 +64,7 @@ class FutureMenuService:
             MealHistory.created_at >= today_start,
         ).all()
         today_cals = sum(m.total_calories for m in today_meals)
-        cal_diff = today_cals - (profile.target_calories or 2200.0)
+        cal_diff = today_cals - profile.target_calories
 
         strategies: List[Dict[str, Any]] = []
 
@@ -114,7 +116,7 @@ class FutureMenuService:
                 })
 
         # 2. High-Protein Dish Planning for Hypertrophy
-        goal = (profile.goal_type or "MAINTENANCE").upper()
+        goal = (profile.goal_type or "").upper()
         high_protein_tomorrow = [
             d for d in tomorrow_dishes
             if d["category"] in ("Paneer", "Non-Veg", "Dal") and d["protein"] >= 8.0
@@ -128,7 +130,7 @@ class FutureMenuService:
                 "title": f"High-Protein Schedule: {p_dish['name']}",
                 "suggestion": (
                     f"Tomorrow's mess provides {p_dish['name']} ({round(p_dish['protein'], 1)}g protein/serving). "
-                    f"Take a double katori serving at {p_dish['mealType']} to secure 28-35g of your {round(profile.target_protein or 120)}g daily protein goal."
+                    f"Take a double katori serving at {p_dish['mealType']} to secure 28-35g of your {round(profile.target_protein)}g daily protein goal."
                 ),
                 "targetDish": p_dish["name"],
                 "mealType": p_dish["mealType"],

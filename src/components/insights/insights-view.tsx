@@ -97,21 +97,21 @@ export function InsightsView() {
   return (
     <div className="space-y-6 max-w-4xl mx-auto">
       {/* Header */}
-      <div className="p-6 rounded-2xl bg-[#0c1015] border border-white/10 space-y-2">
+      <div className="p-6 rounded-2xl bg-card border border-border space-y-2">
         <div className="flex items-center gap-3">
-          <div className="p-2.5 rounded-xl bg-white/[0.03] border border-white/10 text-emerald-400">
+          <div className="p-2.5 rounded-xl bg-muted border border-border text-emerald-400">
             <Sparkles className="w-5 h-5" />
           </div>
           <div>
             <div className="flex items-center gap-2">
-              <h2 className="text-xl font-bold text-white tracking-tight">
+              <h2 className="text-xl font-bold text-foreground tracking-tight">
                 HealthMate AI Nutrition Coach & Insights
               </h2>
-              <span className="text-[11px] px-2 py-0.5 rounded bg-white/[0.03] border border-white/10 text-emerald-400 font-mono">
+              <span className="text-[11px] px-2 py-0.5 rounded bg-muted border border-border text-emerald-400 font-mono">
                 {currentUser?.name || 'Student'} Telemetry
               </span>
             </div>
-            <p className="text-xs text-gray-400">
+            <p className="text-xs text-muted-foreground">
               Context-aware dietary intelligence synchronized with the IIM Sambalpur 4-week cyclic mess schedule.
             </p>
           </div>
@@ -119,11 +119,11 @@ export function InsightsView() {
       </div>
 
       {/* STEP 9: INTERACTIVE AI NUTRITION COACH */}
-      <div className="p-6 rounded-2xl bg-[#0c1015] border border-emerald-500/30 space-y-4">
-        <div className="flex items-center justify-between pb-3 border-b border-white/10">
+      <div className="p-6 rounded-2xl bg-card border border-emerald-500/30 space-y-4">
+        <div className="flex items-center justify-between pb-3 border-b border-border">
           <div className="flex items-center gap-2">
             <Bot className="w-5 h-5 text-emerald-400" />
-            <h3 className="text-sm font-bold text-white">
+            <h3 className="text-sm font-bold text-foreground">
               HealthMate AI Dietician (9 Core Intent Directives)
             </h3>
           </div>
@@ -134,7 +134,7 @@ export function InsightsView() {
 
         {/* Quick Intent Chips */}
         <div className="space-y-1.5">
-          <span className="text-[10px] text-gray-400 uppercase tracking-wider font-semibold block">
+          <span className="text-[10px] text-muted-foreground uppercase tracking-wider font-semibold block">
             Quick Inquiries:
           </span>
           <div className="flex flex-wrap gap-1.5">
@@ -143,7 +143,7 @@ export function InsightsView() {
                 key={intent}
                 onClick={() => handleSendMessage(intent)}
                 disabled={isAsking}
-                className="px-2.5 py-1 rounded-lg bg-white/5 hover:bg-emerald-500/20 hover:border-emerald-500/40 border border-white/10 text-gray-300 hover:text-emerald-300 text-xs transition-all cursor-pointer font-medium disabled:opacity-50"
+                className="px-2.5 py-1 rounded-lg bg-muted hover:bg-emerald-500/20 hover:border-emerald-500/40 border border-border text-theme-secondary hover:text-emerald-300 text-xs transition-all cursor-pointer font-medium disabled:opacity-50"
               >
                 {intent}
               </button>
@@ -152,7 +152,7 @@ export function InsightsView() {
         </div>
 
         {/* Chat Stream Viewport */}
-        <div className="p-4 rounded-xl bg-black/50 border border-white/5 h-[320px] overflow-y-auto space-y-3 text-xs">
+        <div className="p-4 rounded-xl bg-muted border border-border h-[320px] overflow-y-auto space-y-3 text-xs">
           {messages.map((msg) => (
             <div
               key={msg.id}
@@ -167,8 +167,8 @@ export function InsightsView() {
               <div
                 className={`max-w-[85%] sm:max-w-[75%] p-3.5 rounded-2xl space-y-1 ${
                   msg.sender === 'USER'
-                    ? 'bg-emerald-600 text-white rounded-br-none'
-                    : 'bg-white/[0.04] border border-white/10 text-gray-200 rounded-bl-none leading-relaxed'
+                    ? 'bg-emerald-600 text-foreground rounded-br-none'
+                    : 'bg-muted border border-border text-gray-200 rounded-bl-none leading-relaxed'
                 }`}
               >
                 <p className="whitespace-pre-line text-xs">{msg.text}</p>
@@ -209,7 +209,7 @@ export function InsightsView() {
             }}
             placeholder="Ask your AI dietician e.g. 'Can I eat Gulab Jamun after dinner?'"
             disabled={isAsking}
-            className="flex-1 bg-white/5 border border-white/10 rounded-xl px-4 py-2.5 text-xs text-white placeholder-gray-500 focus:border-emerald-500 focus:outline-none"
+            className="flex-1 bg-muted border border-border rounded-xl px-4 py-2.5 text-xs text-foreground placeholder-gray-500 focus:border-emerald-500 focus:outline-none"
           />
           <button
             onClick={() => handleSendMessage()}
@@ -223,47 +223,47 @@ export function InsightsView() {
       </div>
 
       {/* STEP 8: FUTURE MENU INTELLIGENCE & CALORIE BANKING */}
-      <div className="p-6 rounded-2xl bg-[#0c1015] border border-white/10 space-y-4">
-        <div className="flex items-center justify-between pb-2 border-b border-white/10">
+      <div className="p-6 rounded-2xl bg-card border border-border space-y-4">
+        <div className="flex items-center justify-between pb-2 border-b border-border">
           <div className="flex items-center gap-2">
             <Calendar className="w-4 h-4 text-emerald-400" />
-            <h3 className="text-sm font-bold text-white">
+            <h3 className="text-sm font-bold text-foreground">
               Future Menu Intelligence & Calorie Banking (Step 8)
             </h3>
           </div>
-          <span className="text-[10px] font-mono text-gray-400">4-Week Mess Forecast</span>
+          <span className="text-[10px] font-mono text-muted-foreground">4-Week Mess Forecast</span>
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
-          <div className="p-3.5 rounded-xl bg-white/[0.02] border border-white/5 space-y-1.5">
+          <div className="p-3.5 rounded-xl bg-muted border border-border space-y-1.5">
             <div className="flex items-center justify-between">
               <span className="text-[10px] font-bold uppercase text-emerald-400 font-mono">Tomorrow Lunch</span>
               <span className="text-[10px] text-gray-500">12:30 PM</span>
             </div>
-            <span className="font-bold text-white block">Jeera Rice, Arhar Dal & Mix Veg</span>
-            <span className="text-[10px] text-gray-400 block">
+            <span className="font-bold text-foreground block">Jeera Rice, Arhar Dal & Mix Veg</span>
+            <span className="text-[10px] text-muted-foreground block">
               High fiber day. Recommended portion: 1.5 cups rice, 1 katori dal.
             </span>
           </div>
 
-          <div className="p-3.5 rounded-xl bg-white/[0.02] border border-white/5 space-y-1.5">
+          <div className="p-3.5 rounded-xl bg-muted border border-border space-y-1.5">
             <div className="flex items-center justify-between">
               <span className="text-[10px] font-bold uppercase text-amber-400 font-mono">Tomorrow Dinner</span>
               <span className="text-[10px] text-gray-500">07:30 PM</span>
             </div>
-            <span className="font-bold text-white block">Paneer Lababdar & Veg Biryani</span>
-            <span className="text-[10px] text-gray-400 block">
+            <span className="font-bold text-foreground block">Paneer Lababdar & Veg Biryani</span>
+            <span className="text-[10px] text-muted-foreground block">
               ⭐ Favorite Food Match! Bank 250 kcal from lunch to enjoy full dinner.
             </span>
           </div>
 
-          <div className="p-3.5 rounded-xl bg-white/[0.02] border border-white/5 space-y-1.5">
+          <div className="p-3.5 rounded-xl bg-muted border border-border space-y-1.5">
             <div className="flex items-center justify-between">
               <span className="text-[10px] font-bold uppercase text-sky-400 font-mono">Calorie Banking</span>
               <span className="text-[10px] text-emerald-400 font-bold">+280 kcal Banked</span>
             </div>
-            <span className="font-bold text-white block">Weekend Special Reserve</span>
-            <span className="text-[10px] text-gray-400 block">
+            <span className="font-bold text-foreground block">Weekend Special Reserve</span>
+            <span className="text-[10px] text-muted-foreground block">
               Active safe deficit allows larger serving of special sweets this Friday.
             </span>
           </div>
@@ -306,10 +306,10 @@ export function InsightsView() {
               key={insight.id}
               className={`p-5 rounded-2xl border transition-all space-y-3 ${
                 isPositive
-                  ? 'bg-[#0c1015] border-emerald-500/30'
+                  ? 'bg-card border-emerald-500/30'
                   : isAttention
-                  ? 'bg-[#0c1015] border-amber-500/30'
-                  : 'bg-[#0c1015] border-white/10'
+                  ? 'bg-card border-amber-500/30'
+                  : 'bg-card border-border'
               }`}
             >
               <div className="flex items-start justify-between gap-4">
@@ -330,7 +330,7 @@ export function InsightsView() {
 
                   <div className="space-y-1">
                     <div className="flex items-center gap-2">
-                      <h4 className="text-sm font-bold text-white">{insight.title}</h4>
+                      <h4 className="text-sm font-bold text-foreground">{insight.title}</h4>
                       {insight.percentageChange !== undefined && (
                         <span
                           className={`text-[10px] font-mono px-2 py-0.5 rounded font-bold ${
@@ -345,7 +345,7 @@ export function InsightsView() {
                         </span>
                       )}
                     </div>
-                    <p className="text-xs text-gray-300 leading-relaxed">
+                    <p className="text-xs text-theme-secondary leading-relaxed">
                       {insight.description}
                     </p>
                   </div>
@@ -367,13 +367,13 @@ export function InsightsView() {
       </div>
 
       {/* Proactive Dining Strategy Card */}
-      <div className="p-6 rounded-2xl bg-[#0c1015] border border-white/10 space-y-3">
+      <div className="p-6 rounded-2xl bg-card border border-border space-y-3">
         <h4 className="text-sm font-bold text-emerald-400 flex items-center gap-2">
           <HeartPulse className="w-4 h-4 text-emerald-400" />
           Proactive Dining Strategy for Tomorrow&apos;s Mess Cycle
         </h4>
 
-        <p className="text-xs text-gray-300 leading-relaxed">
+        <p className="text-xs text-theme-secondary leading-relaxed">
           Focus on balanced servings: pair a protein-rich main with fiber-rich vegetables, keep hydration steady throughout the day, and use the active mess menu to space higher-calorie meals appropriately.
         </p>
       </div>

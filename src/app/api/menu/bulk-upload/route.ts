@@ -1,68 +1,37 @@
 import { NextRequest, NextResponse } from 'next/server';
-import * as XLSX from 'xlsx';
-import { db } from '@/lib/db';
 
-function spreadsheetToCsv(input: ArrayBuffer | Uint8Array | string, fileName = 'menu.xlsx'): string {
-  if (typeof input === 'string') {
-    const trimmed = input.trim();
-    if (!trimmed) return '';
-    if (trimmed.startsWith('<') || trimmed.includes('\n') || trimmed.includes(',')) {
-      return trimmed;
-    }
-
-    try {
-      const workbook = XLSX.read(Buffer.from(trimmed, 'base64'), { type: 'array' });
-      const firstSheet = workbook.Sheets[workbook.SheetNames[0]];
-      return XLSX.utils.sheet_to_csv(firstSheet);
-    } catch {
-      return trimmed;
-    }
+export async function POST(request: NextRequest) {
+  const backendBase = process.env.NEXT_PUBLIC_BACKEND_URL?.trim().replace(/\/+$/, '');
+  if (!backendBase) {
+    return NextResponse.json(
+      { success: false, error: 'Backend URL not configured' },
+      { status: 503 }
+    );
   }
 
-  const workbook = XLSX.read(input, { type: 'array' });
-  const firstSheet = workbook.Sheets[workbook.SheetNames[0]];
-  return XLSX.utils.sheet_to_csv(firstSheet);
-}
-
-export async function POST(req: NextRequest) {
   try {
-    const contentType = req.headers.get('content-type') || '';
-    let body: any = {};
-
-    if (contentType.includes('application/json')) {
-      body = await req.json();
-    } else if (contentType.includes('multipart/form-data')) {
-      const formData = await req.formData();
-      const uploadedFile = formData.get('file') || formData.get('excelFile') || formData.get('menuFile');
-      if (uploadedFile && typeof uploadedFile !== 'string' && 'arrayBuffer' in uploadedFile) {
-        const file = uploadedFile as File;
-        const buffer = Buffer.from(await file.arrayBuffer());
-        const csvContent = spreadsheetToCsv(new Uint8Array(buffer), file.name);
-        body = { csvContent, month: Number(formData.get('month') || 10), year: Number(formData.get('year') || 2026) };
-      }
-    }
-
-    const { csvContent, month = 10, year = 2026, excelContent, filename } = body;
-    let finalCsv = typeof csvContent === 'string' ? csvContent : '';
-
-    if (!finalCsv && typeof excelContent === 'string') {
-      const base64 = excelContent.includes(',') ? excelContent.split(',')[1] : excelContent;
-      const buffer = Buffer.from(base64, 'base64');
-      finalCsv = spreadsheetToCsv(new Uint8Array(buffer), filename || 'menu.xlsx');
-    }
-
-    if (!finalCsv || typeof finalCsv !== 'string') {
-      return NextResponse.json({ success: false, error: 'Excel or CSV content is required.' }, { status: 400 });
-    }
-
-    const updatedMenu = db.bulkUploadMenuFromCsv(finalCsv, month, year);
-
-    return NextResponse.json({
-      success: true,
-      message: 'Bulk Excel/CSV menu upload parsed and integrated successfully.',
-      menu: updatedMenu
+    const authorization = request.headers.get('authorization');
+    const backendResponse = await fetch(`${backendBase}/menu/upload`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': request.headers.get('content-type') || 'application/json',
+        ...(authorization ? { Authorization: authorization } : {}),
+      },
+      body: await request.arrayBuffer(),
+      cache: 'no-store',
     });
-  } catch (err: any) {
-    return NextResponse.json({ success: false, error: err.message }, { status: 500 });
+    const responseBody = await backendResponse.text();
+    return new NextResponse(responseBody, {
+      status: backendResponse.status,
+      headers: {
+        'Content-Type': backendResponse.headers.get('content-type') || 'application/json',
+      },
+    });
+  } catch (error) {
+    console.error('[menu-upload] Backend request failed:', error);
+    return NextResponse.json(
+      { success: false, error: 'Menu upload service unavailable' },
+      { status: 503 }
+    );
   }
 }

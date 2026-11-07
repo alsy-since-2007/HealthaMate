@@ -1,33 +1,41 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { db } from '@/lib/db';
 
-export async function GET(req: NextRequest) {
+const backendUrl = () => process.env.NEXT_PUBLIC_BACKEND_URL?.trim().replace(/\/+$/, '');
+
+async function proxyProfile(request: NextRequest, method: 'GET' | 'POST') {
+  const backendBase = backendUrl();
+  const authorization = request.headers.get('authorization');
+  if (!backendBase) {
+    return NextResponse.json({ success: false, error: 'Backend URL not configured' }, { status: 503 });
+  }
+  if (!authorization) {
+    return NextResponse.json({ success: false, error: 'Authentication required' }, { status: 401 });
+  }
+
   try {
-    const userId = req.nextUrl.searchParams.get('userId') || 'user_alsy_iimsbp';
-    const user = db.getUserById(userId);
-
-    if (!user) {
-      return NextResponse.json({ success: false, error: 'User not found.' }, { status: 404 });
-    }
-
-    return NextResponse.json({ success: true, profile: user.profile });
-  } catch (err: any) {
-    return NextResponse.json({ success: false, error: err.message }, { status: 500 });
+    const response = await fetch(`${backendBase}/profile`, {
+      method,
+      headers: {
+        Authorization: authorization,
+        ...(method === 'POST' ? { 'Content-Type': 'application/json' } : {}),
+      },
+      ...(method === 'POST' ? { body: await request.text() } : {}),
+      cache: 'no-store',
+    });
+    return new NextResponse(await response.text(), {
+      status: response.status,
+      headers: { 'Content-Type': response.headers.get('content-type') || 'application/json' },
+    });
+  } catch (error) {
+    console.error('[profile] Profile backend request failed:', error);
+    return NextResponse.json({ success: false, error: 'Profile service unavailable' }, { status: 503 });
   }
 }
 
-export async function PUT(req: NextRequest) {
-  try {
-    const body = await req.json();
-    const { userId = 'user_alsy_iimsbp', ...profileData } = body;
+export async function GET(request: NextRequest) {
+  return proxyProfile(request, 'GET');
+}
 
-    const updatedProfile = db.updateProfile(userId, profileData);
-    return NextResponse.json({
-      success: true,
-      message: 'Profile and Health Engine metrics updated successfully.',
-      profile: updatedProfile
-    });
-  } catch (err: any) {
-    return NextResponse.json({ success: false, error: err.message }, { status: 500 });
-  }
+export async function PUT(request: NextRequest) {
+  return proxyProfile(request, 'POST');
 }

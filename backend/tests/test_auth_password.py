@@ -4,6 +4,9 @@ from pathlib import Path
 
 from flask import Flask
 from models import AuthSession, User, db
+from routes.analytics import analytics_bp
+from routes.recommendations import recommendations_bp
+from services.user_profile_service import UserProfileService
 from sqlalchemy.pool import StaticPool
 
 auth_route_path = Path(__file__).resolve().parents[1] / "routes" / "auth.py"
@@ -28,6 +31,8 @@ class PasswordAuthenticationTestCase(unittest.TestCase):
         )
         db.init_app(cls.app)
         cls.app.register_blueprint(auth_bp)
+        cls.app.register_blueprint(analytics_bp)
+        cls.app.register_blueprint(recommendations_bp)
         with cls.app.app_context():
             db.create_all()
         cls.client = cls.app.test_client()
@@ -82,6 +87,12 @@ class PasswordAuthenticationTestCase(unittest.TestCase):
         self.assertEqual(registration.status_code, 201)
         registration_data = registration.get_json()["data"]
         self.assertIn("token", registration_data)
+        profile_data = registration_data["user"]["profile"]
+        self.assertFalse(profile_data["onboardingComplete"])
+        self.assertIsNone(profile_data["height"])
+        self.assertIsNone(profile_data["weight"])
+        self.assertIsNone(profile_data["bmi"])
+        self.assertIsNone(profile_data["targetCalories"])
         token = registration_data["token"]
 
         with self.app.app_context():
@@ -91,6 +102,37 @@ class PasswordAuthenticationTestCase(unittest.TestCase):
             self.assertTrue(user.check_password("secure-password-2026"))
             self.assertEqual(user.roll_number, "TEST-100")
             self.assertEqual(AuthSession.query.filter_by(user_id=user.id).count(), 1)
+
+    def test_profile_metrics_are_created_only_after_onboarding(self):
+        registration = self.client.post("/auth/register", json={
+            "email": self.email,
+            "name": "Auth Test Student",
+            "rollNumber": "TEST-100",
+            "password": "secure-password-2026",
+        })
+        self.assertEqual(registration.status_code, 201)
+
+        with self.app.app_context():
+            user = User.query.filter_by(email=self.email).one()
+            profile = UserProfileService.get_or_create_profile(user.id)
+            self.assertFalse(profile.onboarding_complete)
+            self.assertIsNone(profile.bmi)
+            self.assertIsNone(profile.health_score)
+
+            completed = UserProfileService.update_profile(user.id, {
+                "age": 25,
+                "gender": "OTHER",
+                "height": 170,
+                "weight": 65,
+                "activityLevel": "MODERATELY_ACTIVE",
+                "goalType": "MUSCLE_GAIN",
+                "completeOnboarding": True,
+            })
+            self.assertTrue(completed.onboarding_complete)
+            self.assertGreater(completed.bmi, 0)
+            self.assertGreater(completed.bmr, 0)
+            self.assertGreater(completed.tdee, 0)
+            self.assertGreater(completed.health_score, 0)
 
         login = self.client.post("/auth/login", json={
             "email": self.email,
@@ -130,6 +172,35 @@ class PasswordAuthenticationTestCase(unittest.TestCase):
             "password": "incorrect-password",
         })
         self.assertEqual(invalid_login.status_code, 401)
+
+    def test_incomplete_profile_has_no_fabricated_metrics_or_recommendations(self):
+        registration = self.client.post("/auth/register", json={
+            "email": self.email,
+            "name": "Auth Test Student",
+            "rollNumber": "TEST-100",
+            "password": "secure-password-2026",
+        })
+        self.assertEqual(registration.status_code, 201)
+        token = registration.get_json()["data"]["token"]
+        headers = {"Authorization": f"Bearer {token}"}
+
+        hydration = self.client.get("/analytics/hydration", headers=headers)
+        self.assertEqual(hydration.status_code, 200)
+        self.assertIsNone(hydration.get_json()["consumedMl"])
+        self.assertIsNone(hydration.get_json()["targetMl"])
+        self.assertIsNone(hydration.get_json()["score"])
+        self.assertIsNone(hydration.get_json()["hydrationPercentage"])
+
+        sleep = self.client.get("/analytics/sleep", headers=headers)
+        self.assertEqual(sleep.status_code, 200)
+        self.assertIsNone(sleep.get_json()["sleep"])
+
+        health_score = self.client.get("/analytics/health-score", headers=headers)
+        self.assertEqual(health_score.status_code, 409)
+
+        recommendations = self.client.get("/recommendations", headers=headers)
+        self.assertEqual(recommendations.status_code, 200)
+        self.assertEqual(recommendations.get_json()["recommendations"], [])
 
 
 if __name__ == "__main__":

@@ -21,6 +21,14 @@ class AICoachService:
             return {}
 
         profile = user.profile
+        if (
+            not profile.onboarding_complete
+            or profile.target_calories is None
+            or profile.target_protein is None
+            or profile.goal_type is None
+        ):
+            return {}
+
         from services.recommendation_service import RecommendationService
         tomorrow_dow = RecommendationService.get_tomorrow_day_of_week()
         tomorrow_proteins = RecommendationService.get_upcoming_protein_dishes(tomorrow_dow)
@@ -46,8 +54,9 @@ class AICoachService:
             "consumedCalories": round(consumed_cals),
             "consumedProtein": round(consumed_prot, 1),
             "consumedCarbs": round(consumed_carbs, 1),
-            "remainingCalories": round((profile.target_calories or 2200) - consumed_cals),
-            "remainingProtein": round(max(0, (profile.target_protein or 120) - consumed_prot), 1),
+            "remainingCalories": round(profile.target_calories - consumed_cals),
+            "remainingProtein": round(max(0, profile.target_protein - consumed_prot), 1),
+            "waterIntakeTarget": profile.water_intake_target,
             "conditions": [c.name for c in profile.conditions],
             "allergies": [a.name for a in profile.allergies],
             "favoriteFoods": [f.food_name for f in profile.favorite_foods if not f.is_disliked],
@@ -63,6 +72,8 @@ class AICoachService:
     ) -> Dict[str, Any]:
         """Process student question with contextual intelligence or forward to future LLM hook."""
         context = cls.get_user_nutrition_context(user_id)
+        if not context:
+            return {"error": "Complete onboarding before using the nutrition coach."}
         cleaned_msg = user_message.strip().lower()
 
         # Check if external LLM key is configured
@@ -100,12 +111,12 @@ class AICoachService:
     @classmethod
     def _rule_based_coach_response(cls, msg: str, ctx: Dict[str, Any]) -> str:
         """Deterministic context-aware expert dietician logic."""
-        remaining_cals = ctx.get("remainingCalories", 500)
-        remaining_prot = ctx.get("remainingProtein", 40)
-        goal = (ctx.get("goal") or "MAINTENANCE").upper()
+        remaining_cals = ctx["remainingCalories"]
+        remaining_prot = ctx["remainingProtein"]
+        goal = (ctx.get("goal") or "").upper()
         conditions = [c.lower() for c in ctx.get("conditions", [])]
-        tomorrow_day = ctx.get("tomorrowDay", "Tomorrow")
-        tomorrow_proteins = ctx.get("tomorrowMenuProtein", ["Paneer Lababdar", "Dal"])
+        tomorrow_day = ctx.get("tomorrowDay", "the upcoming day")
+        tomorrow_proteins = ctx.get("tomorrowMenuProtein", [])
 
         # INTENT 1: "Can I eat this?" (Jalebi, Sweets, Biryani, Pizza, Samosa, Dessert)
         if any(w in msg for w in ["can i eat", "should i eat", "eat this", "jalebi", "sweet", "dessert", "gulab jamun", "sugar", "ice cream", "samosa", "biryani"]):
@@ -180,17 +191,16 @@ class AICoachService:
         if any(w in msg for w in ["plan my day", "daily plan", "what to eat today", "what should i eat today", "plan today"]):
             return (
                 f"Here is your personalized day plan for {goal.replace('_', ' ').title()}:\n"
-                f"• Target Budget: {ctx.get('targetCalories', 2200)} kcal | {ctx.get('targetProtein', 120)}g Protein\n"
-                "• Breakfast (25%): Indori Poha / Idli Sambar + 2 Boiled Eggs or Sprouts (~30g Protein)\n"
-                "• Lunch (35%): Steamed Rice (1 bowl), Arhar Dal (2 katoris), Seasonal Sabji, Curd (~35g Protein)\n"
-                "• Evening Snack (10%): Roasted Chana / Sattu / Chaach (~12g Protein)\n"
-                "• Dinner (30%): Tawa Roti (2-3 pcs), Paneer / Dal Makhani, Mixed Green Salad (~35g Protein)\n"
-                f"• Hydration: Aim for {round(ctx.get('waterIntakeTarget', 3000)/1000, 1)}L water throughout campus hours."
+                f"• Target: {ctx['targetCalories']} kcal | {ctx['targetProtein']}g protein\n"
+                f"• Remaining today: {remaining_cals} kcal | {remaining_prot}g protein\n"
+                "• Use the published mess menu and your logged meals to choose portions."
             )
 
         # INTENT 6: "Plan tomorrow." / "What should I eat tomorrow?"
         if any(w in msg for w in ["tomorrow", "plan tomorrow", "what to eat tomorrow", "tomorrow menu"]):
-            p_dish = tomorrow_proteins[0] if tomorrow_proteins else "Paneer Lababdar"
+            if not tomorrow_proteins:
+                return "No published menu is available for the upcoming day."
+            p_dish = tomorrow_proteins[0]
             return (
                 f"Tomorrow's ({tomorrow_day}) Dining Strategy:\n"
                 f"• Featured Protein: {p_dish} is scheduled on tomorrow's mess cycle.\n"
@@ -202,21 +212,16 @@ class AICoachService:
         # INTENT 7: "Protein advice." / "How much protein have I consumed?"
         if any(w in msg for w in ["protein advice", "protein", "how much protein", "protein intake"]):
             return (
-                f"Protein Telemetry: You have logged {ctx.get('consumedProtein', 0)}g out of your {ctx.get('targetProtein', 120)}g target "
+                f"Protein Telemetry: You have logged {ctx['consumedProtein']}g out of your {ctx['targetProtein']}g target "
                 f"({remaining_prot}g remaining today).\n"
-                "High-Protein Mess Options at IIM Sambalpur:\n"
-                "• Paneer Dishes: ~14-16g protein per serving katori.\n"
-                "• Boiled Eggs (Cafeteria/Canteen): ~6.3g protein per whole egg.\n"
-                "• Dal & Sambar: ~6-8g protein per katori.\n"
-                "• Curd / Chaach: ~4-6g protein per serving cup.\n"
-                "• Sprouted Moong Salad: ~7g protein per bowl."
+                "Check the published menu for available protein-rich options."
             )
 
         # INTENT 8: "Weight loss advice." / "How to lose fat?"
         if any(w in msg for w in ["weight loss", "lose weight", "fat loss", "cutting", "deficit"]):
             return (
                 f"Sustainable Fat Loss Strategy (Current Goal: {goal.replace('_', ' ').title()}):\n"
-                f"• Calorie Target: {ctx.get('targetCalories', 2000)} kcal (preserves energy for classes & study).\n"
+                f"• Calorie Target: {ctx['targetCalories']} kcal.\n"
                 "• Protein Priority: Keep protein at 1.6-2.0g per kg to preserve lean muscle while in deficit.\n"
                 "• Satiety Strategy: Eat a full katori of salad or clear soup before touching rice or roti.\n"
                 "• Slower Carbs: Choose boiled dal and vegetables over fried fritters or sweets.\n"
@@ -226,7 +231,7 @@ class AICoachService:
         # INTENT 9: "Muscle gain advice." / "How to build muscle?"
         if any(w in msg for w in ["muscle gain", "build muscle", "hypertrophy", "lean bulk", "bulking"]):
             return (
-                f"Muscle Hypertrophy Protocol (Target: {ctx.get('targetCalories', 2500)} kcal, {ctx.get('targetProtein', 130)}g Protein):\n"
+                f"Muscle Hypertrophy Protocol (Target: {ctx['targetCalories']} kcal, {ctx['targetProtein']}g protein):\n"
                 "• Calorie Surplus: A gentle 250-350 kcal surplus ensures muscle growth without excess fat storage.\n"
                 "• Protein Distribution: Distribute 25-35g protein across 4 distinct feeding windows (every 3-4 hours).\n"
                 "• Post-Workout: Consume 20-25g protein within 90 minutes of your gym session (eggs, paneer, milk, or shake).\n"
@@ -235,7 +240,7 @@ class AICoachService:
 
         # Default conversational dietician guidance
         return (
-            f"Hello {ctx.get('name', 'Student')}! I am your HealthMate AI Campus Dietician. "
+            f"Hello {ctx['name']}! I am your HealthMate AI Campus Dietician. "
             f"You are pursuing {goal.replace('_', ' ').title()} with {remaining_cals} kcal and {remaining_prot}g protein remaining today.\n"
             "Ask me anything like:\n"
             "• 'Can I eat Jalebi today?'\n"

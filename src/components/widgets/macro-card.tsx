@@ -80,22 +80,22 @@ export function MacroCard({
   ];
 
   return (
-    <div className="p-6 rounded-2xl bg-white/[0.02] border border-white/5 space-y-6">
+    <div className="p-6 rounded-2xl bg-muted border border-border space-y-6">
       {/* Top Calorie Intake Row */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-white/5">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-border">
         <div className="flex items-center gap-3">
           <div className="p-2.5 rounded-xl bg-gradient-to-br from-emerald-500/20 to-teal-500/10 border border-emerald-500/30 text-emerald-400">
             <Flame className="w-6 h-6" />
           </div>
           <div>
-            <span className="text-xs text-gray-400 uppercase tracking-wider font-semibold block">
+            <span className="text-xs text-muted-foreground uppercase tracking-wider font-semibold block">
               Daily Calorie Target
             </span>
             <div className="flex items-baseline gap-2">
-              <span className="text-2xl font-bold text-white tracking-tight">
+              <span className="text-2xl font-bold text-foreground tracking-tight">
                 {Math.round(caloriesConsumed).toLocaleString()}
               </span>
-              <span className="text-sm text-gray-400 font-mono">
+              <span className="text-sm text-muted-foreground font-mono">
                 / {Math.round(caloriesTarget).toLocaleString()} kcal
               </span>
             </div>
@@ -106,14 +106,14 @@ export function MacroCard({
           <span className="text-xs text-emerald-400 font-mono font-medium block">
             {remainingCals > 0 ? `${Math.round(remainingCals)} kcal remaining` : 'Target reached'}
           </span>
-          <span className="text-xs text-gray-400 block mt-0.5">
+          <span className="text-xs text-muted-foreground block mt-0.5">
             {calPercent}% of daily budget
           </span>
         </div>
       </div>
 
       {/* Calorie Bar */}
-      <div className="w-full bg-white/[0.05] h-2.5 rounded-full overflow-hidden">
+      <div className="w-full bg-muted h-2.5 rounded-full overflow-hidden">
         <motion.div
           initial={{ width: 0 }}
           animate={{ width: `${calPercent}%` }}
@@ -131,28 +131,28 @@ export function MacroCard({
           return (
             <div
               key={macro.name}
-              className={`p-3.5 rounded-xl bg-white/[0.02] border ${macro.borderColor} space-y-2.5`}
+              className={`p-3.5 rounded-xl bg-muted border ${macro.borderColor} space-y-2.5`}
             >
               <div className="flex items-center justify-between">
-                <span className="text-xs font-medium text-gray-300 flex items-center gap-1.5">
+                <span className="text-xs font-medium text-theme-secondary flex items-center gap-1.5">
                   <Icon className={`w-3.5 h-3.5 ${macro.textColor}`} />
                   {macro.name}
                 </span>
-                <span className="text-[11px] font-mono text-gray-400">
+                <span className="text-[11px] font-mono text-muted-foreground">
                   {percent}%
                 </span>
               </div>
 
               <div>
-                <span className="text-lg font-bold text-white tracking-tight">
+                <span className="text-lg font-bold text-foreground tracking-tight">
                   {Math.round(macro.consumed)}
                 </span>
-                <span className="text-xs text-gray-400 ml-1">
+                <span className="text-xs text-muted-foreground ml-1">
                   /{macro.target}{macro.unit}
                 </span>
               </div>
 
-              <div className="w-full bg-white/[0.05] h-1.5 rounded-full overflow-hidden">
+              <div className="w-full bg-muted h-1.5 rounded-full overflow-hidden">
                 <motion.div
                   initial={{ width: 0 }}
                   animate={{ width: `${percent}%` }}

@@ -88,20 +88,20 @@ export function CookieBanner() {
             animate={{ y: 0, opacity: 1 }}
             exit={{ y: 80, opacity: 0 }}
             transition={{ duration: 0.4 }}
-            className="fixed bottom-4 left-4 right-4 md:left-auto md:right-6 md:max-w-lg z-40 bg-[#0d1318]/95 backdrop-blur-md border border-white/10 rounded-2xl p-4 shadow-2xl text-white"
+            className="fixed bottom-4 left-4 right-4 md:left-auto md:right-6 md:max-w-lg z-40 bg-card/95 backdrop-blur-md border border-border rounded-2xl p-4 shadow-2xl text-foreground"
           >
             <div className="flex items-start gap-3">
               <div className="p-2 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 mt-0.5">
                 <Cookie className="w-5 h-5" />
               </div>
               <div className="flex-1">
-                <h4 className="text-sm font-semibold text-white flex items-center gap-1.5">
+                <h4 className="text-sm font-semibold text-foreground flex items-center gap-1.5">
                   Privacy & Data Consent
                   <span className="text-[10px] px-1.5 py-0.5 rounded bg-emerald-950 text-emerald-300 font-mono">
                     IIM Sambalpur
                   </span>
                 </h4>
-                <p className="text-xs text-gray-300 mt-1 leading-relaxed">
+                <p className="text-xs text-theme-secondary mt-1 leading-relaxed">
                   HealthMate uses essential session tokens and analytics to personalize tray nutrition intelligence while keeping your student health records strictly private.
                 </p>
                 <div className="flex flex-wrap items-center gap-2 mt-3">
@@ -113,7 +113,7 @@ export function CookieBanner() {
                   </button>
                   <button
                     onClick={handleRejectNonEssential}
-                    className="px-3 py-1.5 text-xs font-medium rounded-lg bg-white/5 hover:bg-white/10 text-gray-300 transition-colors"
+                    className="px-3 py-1.5 text-xs font-medium rounded-lg bg-muted hover:bg-muted text-theme-secondary transition-colors"
                   >
                     Reject Non-Essential
                   </button>
@@ -128,7 +128,7 @@ export function CookieBanner() {
               </div>
               <button
                 onClick={() => setIsDismissed(true)}
-                className="text-gray-400 hover:text-gray-200 transition-colors p-1"
+                className="text-muted-foreground hover:text-gray-200 transition-colors p-1"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -140,32 +140,32 @@ export function CookieBanner() {
       {/* Preferences Modal */}
       <AnimatePresence>
         {showModal && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm">
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-muted backdrop-blur-sm">
             <motion.div
               initial={{ scale: 0.95, opacity: 0 }}
               animate={{ scale: 1, opacity: 1 }}
               exit={{ scale: 0.95, opacity: 0 }}
-              className="bg-[#0f151b] border border-white/10 rounded-2xl max-w-md w-full p-6 text-white shadow-2xl"
+              className="bg-card border border-border rounded-2xl max-w-md w-full p-6 text-foreground shadow-2xl"
             >
-              <div className="flex items-center justify-between pb-3 border-b border-white/10">
+              <div className="flex items-center justify-between pb-3 border-b border-border">
                 <div className="flex items-center gap-2.5">
                   <Shield className="w-5 h-5 text-emerald-400" />
                   <h3 className="text-base font-bold">Customize Cookie Preferences</h3>
                 </div>
                 <button
                   onClick={() => setShowModal(false)}
-                  className="text-gray-400 hover:text-white"
+                  className="text-muted-foreground hover:text-foreground"
                 >
                   <X className="w-5 h-5" />
                 </button>
               </div>
 
-              <div className="space-y-4 py-4 text-xs text-gray-300">
+              <div className="space-y-4 py-4 text-xs text-theme-secondary">
                 {/* Strictly Essential */}
-                <div className="flex items-start justify-between gap-3 p-3 rounded-xl bg-white/[0.02] border border-white/5">
+                <div className="flex items-start justify-between gap-3 p-3 rounded-xl bg-muted border border-border">
                   <div>
-                    <span className="font-semibold text-white block">Strictly Necessary Cookies</span>
-                    <span className="text-gray-400 text-[11px] block mt-0.5">
+                    <span className="font-semibold text-foreground block">Strictly Necessary Cookies</span>
+                    <span className="text-muted-foreground text-[11px] block mt-0.5">
                       Required for secure @iimsambalpur.ac.in session verification and tray database integrity. Always active.
                     </span>
                   </div>
@@ -175,10 +175,10 @@ export function CookieBanner() {
                 </div>
 
                 {/* Analytics */}
-                <div className="flex items-start justify-between gap-3 p-3 rounded-xl bg-white/[0.02] border border-white/5">
+                <div className="flex items-start justify-between gap-3 p-3 rounded-xl bg-muted border border-border">
                   <div>
-                    <span className="font-semibold text-white block">Nutrition Analytics</span>
-                    <span className="text-gray-400 text-[11px] block mt-0.5">
+                    <span className="font-semibold text-foreground block">Nutrition Analytics</span>
+                    <span className="text-muted-foreground text-[11px] block mt-0.5">
                       Aggregates weekly calorie trends, macronutrient averages, and deficiency flags.
                     </span>
                   </div>
@@ -191,10 +191,10 @@ export function CookieBanner() {
                 </div>
 
                 {/* Personalization */}
-                <div className="flex items-start justify-between gap-3 p-3 rounded-xl bg-white/[0.02] border border-white/5">
+                <div className="flex items-start justify-between gap-3 p-3 rounded-xl bg-muted border border-border">
                   <div>
-                    <span className="font-semibold text-white block">Personalized Dietary Engine</span>
-                    <span className="text-gray-400 text-[11px] block mt-0.5">
+                    <span className="font-semibold text-foreground block">Personalized Dietary Engine</span>
+                    <span className="text-muted-foreground text-[11px] block mt-0.5">
                       Cross-references tomorrow's mess menu with your specific protein targets and medical conditions.
                     </span>
                   </div>
@@ -207,10 +207,10 @@ export function CookieBanner() {
                 </div>
               </div>
 
-              <div className="flex justify-end gap-2 pt-3 border-t border-white/10">
+              <div className="flex justify-end gap-2 pt-3 border-t border-border">
                 <button
                   onClick={() => setShowModal(false)}
-                  className="px-3.5 py-1.5 text-xs text-gray-300 hover:text-white"
+                  className="px-3.5 py-1.5 text-xs text-theme-secondary hover:text-foreground"
                 >
                   Cancel
                 </button>

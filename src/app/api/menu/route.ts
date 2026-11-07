@@ -1,45 +1,39 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { db } from '@/lib/db';
-import { DayOfWeek, MealType } from '@/lib/types';
 
-export async function GET(req: NextRequest) {
+export async function GET(request: NextRequest) {
+  const backendBase = process.env.NEXT_PUBLIC_BACKEND_URL?.trim().replace(/\/+$/, '');
+  if (!backendBase) {
+    return NextResponse.json(
+      { success: false, error: 'Backend URL not configured' },
+      { status: 503 }
+    );
+  }
+
   try {
-    const month = parseInt(req.nextUrl.searchParams.get('month') || '10');
-    const year = parseInt(req.nextUrl.searchParams.get('year') || '2026');
-
-    const menu = db.getMonthlyMenu(month, year);
-    return NextResponse.json({ success: true, menu });
-  } catch (err: any) {
-    return NextResponse.json({ success: false, error: err.message }, { status: 500 });
+    const authorization = request.headers.get('authorization');
+    const backendResponse = await fetch(`${backendBase}/menu`, {
+      headers: authorization ? { Authorization: authorization } : {},
+      cache: 'no-store',
+    });
+    const responseBody = await backendResponse.text();
+    return new NextResponse(responseBody, {
+      status: backendResponse.status,
+      headers: {
+        'Content-Type': backendResponse.headers.get('content-type') || 'application/json',
+      },
+    });
+  } catch (error) {
+    console.error('[menu] Backend request failed:', error);
+    return NextResponse.json(
+      { success: false, error: 'Menu service unavailable' },
+      { status: 503 }
+    );
   }
 }
 
-export async function PUT(req: NextRequest) {
-  try {
-    const body = await req.json();
-    const { month = 10, year = 2026, dayOfWeek, mealType, foodItemIds } = body;
-
-    if (!dayOfWeek || !mealType || !Array.isArray(foodItemIds)) {
-      return NextResponse.json(
-        { success: false, error: 'dayOfWeek, mealType, and foodItemIds array are required.' },
-        { status: 400 }
-      );
-    }
-
-    const updatedMenu = db.updateMealInMenu(
-      month,
-      year,
-      dayOfWeek as DayOfWeek,
-      mealType as MealType,
-      foodItemIds
-    );
-
-    return NextResponse.json({
-      success: true,
-      message: `Updated ${dayOfWeek} ${mealType} menu.`,
-      menu: updatedMenu
-    });
-  } catch (err: any) {
-    return NextResponse.json({ success: false, error: err.message }, { status: 500 });
-  }
+export async function PUT() {
+  return NextResponse.json(
+    { success: false, error: 'Use an updated menu upload to replace the schedule.' },
+    { status: 405 }
+  );
 }

@@ -10,12 +10,12 @@ interface HydrationProps {
   targetMl?: number;
 }
 
-export function HydrationTracker({ targetMl = 3200 }: HydrationProps) {
+export function HydrationTracker({ targetMl }: HydrationProps) {
   const { hydrationLoggedMl, addHydration } = useAppStore();
   const [justAdded, setJustAdded] = useState(false);
 
-  const percentage = Math.min(100, Math.round((hydrationLoggedMl / targetMl) * 100));
-  const remainingMl = Math.max(0, targetMl - hydrationLoggedMl);
+  const percentage = targetMl ? Math.min(100, Math.round((hydrationLoggedMl / targetMl) * 100)) : 0;
+  const remainingMl = targetMl ? Math.max(0, targetMl - hydrationLoggedMl) : null;
 
   const handleAddGlass = () => {
     addHydration(250);
@@ -23,7 +23,7 @@ export function HydrationTracker({ targetMl = 3200 }: HydrationProps) {
     setTimeout(() => setJustAdded(false), 900);
 
     // If target reached, fire confetti
-    if (hydrationLoggedMl + 250 >= targetMl) {
+    if (targetMl && hydrationLoggedMl + 250 >= targetMl) {
       try {
         confetti({
           particleCount: 40,
@@ -36,22 +36,22 @@ export function HydrationTracker({ targetMl = 3200 }: HydrationProps) {
   };
 
   return (
-    <div className="p-5 rounded-2xl bg-white/[0.02] border border-white/5 space-y-4">
+    <div className="p-5 rounded-2xl bg-muted border border-border space-y-4">
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-2">
           <div className="p-2 rounded-xl bg-sky-500/10 border border-sky-500/20 text-sky-400">
             <Droplets className="w-4 h-4" />
           </div>
           <div>
-            <h4 className="text-xs font-semibold uppercase tracking-wider text-gray-400">
+            <h4 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
               Hydration Tracker
             </h4>
             <div className="flex items-baseline gap-1.5 mt-0.5">
-              <span className="text-xl font-bold text-white tracking-tight">
+              <span className="text-xl font-bold text-foreground tracking-tight">
                 {(hydrationLoggedMl / 1000).toFixed(2)}L
               </span>
-              <span className="text-xs text-gray-400 font-mono">
-                / {(targetMl / 1000).toFixed(1)}L
+              <span className="text-xs text-muted-foreground font-mono">
+                {targetMl ? `/ ${(targetMl / 1000).toFixed(1)}L` : '/ Goal not set'}
               </span>
             </div>
           </div>
@@ -81,11 +81,11 @@ export function HydrationTracker({ targetMl = 3200 }: HydrationProps) {
 
       {/* Wave Fill Bar */}
       <div className="space-y-1.5">
-        <div className="flex justify-between text-[11px] text-gray-400 font-mono">
-          <span>{percentage}% fulfilled</span>
-          <span>{remainingMl > 0 ? `${remainingMl} ml left` : 'Goal completed!'}</span>
+        <div className="flex justify-between text-[11px] text-muted-foreground font-mono">
+          <span>{targetMl ? `${percentage}% fulfilled` : 'No hydration target set'}</span>
+          <span>{remainingMl === null ? '' : remainingMl > 0 ? `${remainingMl} ml left` : 'Goal completed!'}</span>
         </div>
-        <div className="w-full bg-white/[0.05] h-2 rounded-full overflow-hidden">
+        <div className="w-full bg-muted h-2 rounded-full overflow-hidden">
           <motion.div
             initial={{ width: 0 }}
             animate={{ width: `${percentage}%` }}

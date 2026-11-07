@@ -35,6 +35,7 @@ def log_manual_meal():
     meal_type = body.get("mealType", "LUNCH").upper()
     notes = body.get("notes", "Manually logged meal")
     items = body.get("items", [])
+    ai_confidence = body.get("aiConfidence")
 
     if not items:
         return error_response("At least one food item is required to log a meal.", 400)
@@ -53,14 +54,15 @@ def log_manual_meal():
         meal = MealHistory(
             user_id=request.user.id,
             meal_type=meal_type,
+            image_url=body.get("imageUrl"),
             notes=notes,
             total_calories=tray_nutri["calories"],
             total_protein=tray_nutri["protein"],
             total_carbs=tray_nutri["carbs"],
             total_fat=tray_nutri["fat"],
             total_fiber=tray_nutri["fiber"],
-            ai_confidence=1.0,
-            tray_type="MANUAL_ENTRY",
+            ai_confidence=ai_confidence if isinstance(ai_confidence, (int, float)) else None,
+            tray_type="DETECTED_TRAY",
         )
         db.session.add(meal)
         db.session.flush()

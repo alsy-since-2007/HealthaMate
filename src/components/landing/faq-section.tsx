@@ -25,7 +25,7 @@ export function FaqSection() {
     {
       question: 'How are recommendations generated?',
       answer:
-        'Recommendations are driven by the HealthMate Clinical Rules Engine. The engine takes your baseline biometric metrics (BMI, BMR, TDEE), target goals (Muscle Gain, Weight Loss, Maintenance), and medical conditions (Diabetes, PCOS, Hypertension). It continuously compares your consumed macros against remaining targets and looks ahead at upcoming meals in tomorrow’s menu to provide actionable directives—such as adding a paneer serving or avoiding evening desserts.'
+        'Recommendations use your completed profile, recorded meals, and the published mess menu to provide guidance based on your health goals and dietary preferences.'
     },
     {
       question: 'How is student data protected?',
@@ -35,16 +35,16 @@ export function FaqSection() {
   ];
 
   return (
-    <section id="faq" className="py-20 md:py-28 border-t border-white/[0.06] relative">
+    <section id="faq" className="py-20 md:py-28 border-t border-border relative">
       <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="text-center max-w-2xl mx-auto space-y-3 mb-12">
-          <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/[0.03] border border-white/10 text-xs font-mono text-emerald-400">
+          <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-muted border border-border text-xs font-mono text-emerald-400">
             Frequently Asked Questions
           </div>
-          <h2 className="text-2xl sm:text-3xl font-extrabold text-white tracking-tight">
+          <h2 className="text-2xl sm:text-3xl font-extrabold text-foreground tracking-tight">
             System Operations & Integrity
           </h2>
-          <p className="text-sm text-gray-400 leading-relaxed">
+          <p className="text-sm text-muted-foreground leading-relaxed">
             Detailed answers regarding HealthMate algorithms, data protection, and mess integration.
           </p>
         </div>
@@ -56,13 +56,13 @@ export function FaqSection() {
             return (
               <div
                 key={faq.question}
-                className="rounded-2xl bg-[#0c1015] border border-white/[0.08] transition-all overflow-hidden"
+                className="rounded-2xl bg-card border border-border transition-all overflow-hidden"
               >
                 <button
                   onClick={() => setOpenIdx(isOpen ? null : idx)}
-                  className="w-full p-5 text-left flex items-center justify-between gap-4 cursor-pointer hover:bg-white/[0.02] transition-colors"
+                  className="w-full p-5 text-left flex items-center justify-between gap-4 cursor-pointer hover:bg-muted transition-colors"
                 >
-                  <span className="text-sm font-semibold text-white">
+                  <span className="text-sm font-semibold text-foreground">
                     {faq.question}
                   </span>
                   <ChevronDown
@@ -73,7 +73,7 @@ export function FaqSection() {
                 </button>
 
                 {isOpen && (
-                  <div className="px-5 pb-5 pt-1 text-xs text-gray-300 leading-relaxed border-t border-white/5">
+                  <div className="px-5 pb-5 pt-1 text-xs text-theme-secondary leading-relaxed border-t border-border">
                     {faq.answer}
                   </div>
                 )}

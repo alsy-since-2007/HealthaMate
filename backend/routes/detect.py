@@ -216,24 +216,18 @@ def detect_food_pipeline():
         # =========================================================
         # STAGE 1: FOOD DETECTION ENGINE (YOLO)
         # =========================================================
-        if request.is_json and body.get("detections"):
-            raw_detections = body.get("detections")
-            detection_result = {
-                "foods": [d.get("foodClass") for d in raw_detections],
-                "detections": raw_detections,
-                "pipeline": "YOLO-Detection-Direct",
-                "modelStatus": "LOADED_BEST_PT",
-                "inferenceTimeMs": 10,
-            }
-            generic_foods = detection_result["foods"]
-        else:
-            detection_result = yolo_engine.detect_food_classes(
-                image_source=image_path or image_url,
-                meal_type=meal_type,
-                day_of_week=day_of_week,
-            )
-            generic_foods = detection_result["foods"]
-            raw_detections = detection_result.get("detections", [])
+        detection_result = yolo_engine.detect_food_classes(
+            image_source=image_path or image_url,
+            meal_type=meal_type,
+            day_of_week=day_of_week,
+        )
+        if not detection_result.get("success", True):
+            return jsonify({
+                "success": False,
+                "error": detection_result.get("error", "Food detection failed"),
+            }), 503
+        generic_foods = detection_result["foods"]
+        raw_detections = detection_result.get("detections", [])
 
         # =========================================================
         # STAGE 1.5: MENU INTELLIGENCE CONSOLIDATION & PIECE COUNTING
@@ -388,7 +382,7 @@ def detect_food_pipeline():
         # STAGE 7 & 8: USER HEALTH, MEAL SCORE & RECOMMENDATIONS
         # =========================================================
         recommendations = []
-        meal_score_eval = {"score": 85, "reasons": ["Good Protein ✅", "Controlled Carbs ✅"], "feedback": "Balanced tray"}
+        meal_score_eval = None
         user_id = request.user_id if hasattr(request, "user_id") and request.user_id else None
 
         mapped_dishes = list(dict.fromkeys([p["mappedDish"] for p in detailed_predictions]))
@@ -424,8 +418,12 @@ def detect_food_pipeline():
                         total_carbs=tray_nutrition["carbs"],
                         total_fat=tray_nutrition["fat"],
                         total_fiber=tray_nutrition["fiber"],
-                        ai_confidence=0.96,
-                        meal_score=meal_score_eval["score"],
+                        ai_confidence=(
+                            sum(float(item.get("confidence", 0)) for item in detailed_predictions)
+                            / len(detailed_predictions)
+                            if detailed_predictions else None
+                        ),
+                        meal_score=meal_score_eval.get("score") if meal_score_eval else None,
                         tray_type="IIM_SAMBALPUR_STANDARD_5_SLOT",
                         detection_raw=json.dumps({
                             "foods": mapped_dishes,

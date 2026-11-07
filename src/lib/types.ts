@@ -4,7 +4,7 @@ export type Role = 'STUDENT' | 'ADMIN' | 'MESS_MANAGER';
 export type Gender = 'MALE' | 'FEMALE' | 'OTHER';
 export type DietPreference = 'VEGETARIAN' | 'EGGETARIAN' | 'NON_VEGETARIAN';
 export type ActivityLevel = 'SEDENTARY' | 'LIGHTLY_ACTIVE' | 'MODERATELY_ACTIVE' | 'VERY_ACTIVE' | 'EXTREMELY_ACTIVE';
-export type GoalType = 'WEIGHT_LOSS' | 'WEIGHT_GAIN' | 'FAT_LOSS' | 'MUSCLE_GAIN' | 'MAINTENANCE';
+export type GoalType = 'WEIGHT_LOSS' | 'WEIGHT_GAIN' | 'FAT_LOSS' | 'MUSCLE_GAIN';
 export type MealType = 'BREAKFAST' | 'LUNCH' | 'SNACKS' | 'DINNER';
 export type DayOfWeek = 'MONDAY' | 'TUESDAY' | 'WEDNESDAY' | 'THURSDAY' | 'FRIDAY' | 'SATURDAY' | 'SUNDAY';
 
@@ -23,33 +23,34 @@ export interface Allergy {
 export interface Profile {
   id: string;
   userId: string;
-  age: number;
-  gender: Gender;
+  onboardingComplete?: boolean;
+  age: number | null;
+  gender: Gender | null;
   dateOfBirth?: string;
-  height: number; // in cm
-  weight: number; // in kg
-  activityLevel: ActivityLevel;
-  waterIntakeTarget: number; // in ml
-  sleepDuration: number; // in hours
-  goalType: GoalType;
-  dietPreference: DietPreference;
-  religiousPreference?: string;
+  height: number | null; // in cm
+  weight: number | null; // in kg
+  activityLevel: ActivityLevel | null;
+  waterIntakeTarget: number | null; // in ml
+  sleepDuration: number | null; // in hours
+  goalType: GoalType | null;
+  dietPreference: DietPreference | null;
+  religiousPreference?: string | null;
   favoriteFoods?: Array<{ id?: string; foodName: string; isDisliked?: boolean } | string>;
   dislikedFoods?: Array<{ id?: string; foodName: string; isDisliked?: boolean } | string>;
 
   // Health Engine Output
-  bmi: number;
-  bmiCategory: 'UNDERWEIGHT' | 'NORMAL' | 'OVERWEIGHT' | 'OBESE';
-  bmr: number; // kcal
-  tdee: number; // kcal
-  targetCalories: number;
-  targetProtein: number; // g
-  targetCarbs: number; // g
-  targetFat: number; // g
-  targetFiber: number; // g
+  bmi: number | null;
+  bmiCategory: 'UNDERWEIGHT' | 'NORMAL' | 'OVERWEIGHT' | 'OBESE' | null;
+  bmr: number | null; // kcal
+  tdee: number | null; // kcal
+  targetCalories: number | null;
+  targetProtein: number | null; // g
+  targetCarbs: number | null; // g
+  targetFat: number | null; // g
+  targetFiber: number | null; // g
 
-  healthScore: number; // 0-100
-  nutritionScore: number; // 0-100
+  healthScore: number | null; // 0-100
+  nutritionScore: number | null; // 0-100
 
   conditions: HealthCondition[];
   allergies: Allergy[];
@@ -186,18 +187,18 @@ export interface HealthInsight {
 export interface DailyAnalytics {
   date: string;
   calories: number;
-  targetCalories: number;
+  targetCalories: number | null;
   protein: number;
-  targetProtein: number;
+  targetProtein: number | null;
   carbs: number;
-  targetCarbs: number;
+  targetCarbs: number | null;
   fat: number;
-  targetFat: number;
+  targetFat: number | null;
   fiber: number;
-  targetFiber: number;
-  waterIntakeMl: number;
-  targetWaterMl: number;
-  nutritionScore: number;
+  targetFiber: number | null;
+  waterIntakeMl: number | null;
+  targetWaterMl: number | null;
+  nutritionScore: number | null;
 }
 
 export interface ConsentPreferences {

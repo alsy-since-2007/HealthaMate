@@ -14,7 +14,6 @@ from routes.gamification import gamification_bp
 from routes.future_menu import future_menu_bp
 from routes.favorites import favorites_bp
 from routes.coach import coach_bp
-from routes.planning import planning_bp
 
 
 def register_routes(app: Flask) -> None:
@@ -34,4 +33,3 @@ def register_routes(app: Flask) -> None:
     app.register_blueprint(future_menu_bp)
     app.register_blueprint(favorites_bp)
     app.register_blueprint(coach_bp)
-    app.register_blueprint(planning_bp)

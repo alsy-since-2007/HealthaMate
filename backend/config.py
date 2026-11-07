@@ -14,8 +14,8 @@ class Config:
     
     SECRET_KEY = os.getenv("SECRET_KEY", "healthmate_default_secret_key_2026")
     
-    # Database Configuration (PostgreSQL ready, defaults to SQLite)
-    raw_db_url = os.getenv("DATABASE_URL", f"sqlite:///{BASE_DIR / 'healthmate.db'}")
+    # Production deployments require PostgreSQL; development may use a local SQLite database.
+    raw_db_url = os.getenv("DATABASE_URL", "")
     if raw_db_url.startswith("postgres://"):
         raw_db_url = raw_db_url.replace("postgres://", "postgresql://", 1)
     SQLALCHEMY_DATABASE_URI = raw_db_url
@@ -65,12 +65,12 @@ class Config:
     
     # CSV Data Paths
     NUTRITION_CSV_PATH = BASE_DIR / "database" / "nutrition_data.csv"
-    MENU_CSV_PATH = BASE_DIR / "database" / "menu_data.csv"
 
 
 class DevelopmentConfig(Config):
     DEBUG = True
     TESTING = False
+    SQLALCHEMY_DATABASE_URI = Config.raw_db_url or f"sqlite:///{BASE_DIR / 'healthmate.db'}"
 
 
 class ProductionConfig(Config):

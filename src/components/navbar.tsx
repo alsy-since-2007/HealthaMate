@@ -52,13 +52,13 @@ export function Navbar({
   ];
 
   return (
-    <header className="sticky top-0 z-30 w-full border-b border-white/[0.08] bg-[#080c10]/85 backdrop-blur-md">
+    <header className="sticky top-0 z-30 w-full border-b border-border bg-card/85 backdrop-blur-md">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
         {/* Left: Brand Logo & Tagline */}
         <div className="flex items-center gap-3">
           <button
             onClick={onOpenMobileMenu}
-            className="md:hidden p-2 text-gray-400 hover:text-white"
+            className="md:hidden p-2 text-muted-foreground hover:text-foreground"
           >
             <MenuIcon className="w-5 h-5" />
           </button>
@@ -72,14 +72,14 @@ export function Navbar({
             </div>
             <div>
               <div className="flex items-center gap-1.5">
-                <span className="font-extrabold text-base tracking-tight text-white group-hover:text-emerald-300 transition-colors">
+                <span className="font-extrabold text-base tracking-tight text-foreground group-hover:text-emerald-300 transition-colors">
                   HealthMate
                 </span>
                 <span className="text-[10px] px-1.5 py-0.2 rounded bg-emerald-950 border border-emerald-500/30 text-emerald-300 font-mono font-medium">
                   IIM Sambalpur
                 </span>
               </div>
-              <span className="text-[10px] text-gray-400 block -mt-0.5 tracking-wide hidden sm:block">
+              <span className="text-[10px] text-muted-foreground block -mt-0.5 tracking-wide hidden sm:block">
                 Know Your Tray &bull; Know Your Health
               </span>
             </div>
@@ -87,7 +87,7 @@ export function Navbar({
         </div>
 
         {/* Center: Live Mess Window Indicator */}
-        <div className="hidden lg:flex items-center gap-2 px-3 py-1.5 rounded-full bg-white/[0.03] border border-white/5 text-xs font-mono text-gray-300">
+        <div className="hidden lg:flex items-center gap-2 px-3 py-1.5 rounded-full bg-muted border border-border text-xs font-mono text-theme-secondary">
           <div className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
           <span>Monday Lunch Window</span>
           <span className="text-gray-500">&bull;</span>
@@ -118,7 +118,7 @@ export function Navbar({
                 setShowNotifications(!showNotifications);
                 if (unreadNotifications > 0) decrementUnread();
               }}
-              className="p-2 rounded-xl border border-white/10 bg-white/[0.04] hover:bg-white/[0.08] text-gray-300 transition-colors relative cursor-pointer"
+              className="p-2 rounded-xl border border-border bg-muted hover:bg-muted text-theme-secondary transition-colors relative cursor-pointer"
             >
               <Bell className="w-4 h-4" />
               {unreadNotifications > 0 && (
@@ -130,20 +130,20 @@ export function Navbar({
 
             {/* Notification Dropdown */}
             {showNotifications && (
-              <div className="absolute right-0 mt-2 w-80 bg-[#0c1116] border border-white/10 rounded-2xl p-4 shadow-2xl z-50 text-xs space-y-3">
-                <div className="flex items-center justify-between pb-2 border-b border-white/5">
-                  <span className="font-bold text-white">Notifications</span>
+              <div className="absolute right-0 mt-2 w-80 bg-card border border-border rounded-2xl p-4 shadow-2xl z-50 text-xs space-y-3">
+                <div className="flex items-center justify-between pb-2 border-b border-border">
+                  <span className="font-bold text-foreground">Notifications</span>
                   <span className="text-[10px] text-emerald-400 font-mono">Real-time alerts</span>
                 </div>
 
                 <div className="space-y-2.5">
                   {notificationsList.map((n) => (
-                    <div key={n.id} className="p-2.5 rounded-xl bg-white/[0.02] border border-white/5 space-y-1">
+                    <div key={n.id} className="p-2.5 rounded-xl bg-muted border border-border space-y-1">
                       <div className="flex justify-between items-center">
-                        <span className="font-semibold text-white">{n.title}</span>
+                        <span className="font-semibold text-foreground">{n.title}</span>
                         <span className="text-[10px] text-gray-500 font-mono">{n.time}</span>
                       </div>
-                      <p className="text-[11px] text-gray-300">{n.msg}</p>
+                      <p className="text-[11px] text-theme-secondary">{n.msg}</p>
                     </div>
                   ))}
                 </div>
@@ -156,21 +156,21 @@ export function Navbar({
             <div className="flex items-center gap-2 pl-1">
               <button
                 onClick={() => setActiveTab('profile')}
-                className="flex items-center gap-2 p-1.5 rounded-xl hover:bg-white/5 transition-colors cursor-pointer text-left"
+                className="flex items-center gap-2 p-1.5 rounded-xl hover:bg-muted transition-colors cursor-pointer text-left"
               >
                 <div className="w-8 h-8 rounded-lg bg-emerald-500/20 border border-emerald-500/30 flex items-center justify-center text-emerald-400 text-xs font-bold font-mono">
                   {currentUser.name?.substring(0, 2) || 'AL'}
                 </div>
                 <div className="hidden xl:block text-xs">
-                  <span className="font-bold text-white block leading-tight">{currentUser.name}</span>
-                  <span className="text-[10px] text-gray-400 font-mono">{currentUser.role}</span>
+                  <span className="font-bold text-foreground block leading-tight">{currentUser.name}</span>
+                  <span className="text-[10px] text-muted-foreground font-mono">{currentUser.role}</span>
                 </div>
               </button>
 
               <button
                 onClick={handleLogout}
                 title="Sign Out"
-                className="p-2 rounded-xl text-gray-400 hover:text-rose-400 hover:bg-white/5 transition-colors cursor-pointer"
+                className="p-2 rounded-xl text-muted-foreground hover:text-rose-400 hover:bg-muted transition-colors cursor-pointer"
               >
                 <LogOut className="w-4 h-4" />
               </button>

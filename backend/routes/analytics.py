@@ -25,6 +25,8 @@ def get_health_score():
         date_str=date_str,
         persist=True,
     )
+    if score_data is None:
+        return error_response("Complete onboarding before viewing a health score", 409)
     return jsonify({"success": True, "healthScore": score_data}), 200
 
 
@@ -41,6 +43,8 @@ def evaluate_meal_score_endpoint():
     categories = body.get("categories", [])
 
     profile = UserProfileService.get_or_create_profile(request.user.id)
+    if not profile.onboarding_complete:
+        return error_response("Complete onboarding before scoring a meal", 409)
     eval_result = HealthScoreEngine.evaluate_meal_score(
         meal_macros=meal_macros,
         profile=profile,
@@ -60,15 +64,15 @@ def get_hydration():
     date_str = request.args.get("date", datetime.now().strftime("%Y-%m-%d"))
     log = HydrationLog.query.filter_by(user_id=request.user.id, date=date_str).first()
     profile = UserProfileService.get_or_create_profile(request.user.id)
-    target = profile.water_intake_target or 3000.0
+    target = profile.water_intake_target
 
     return jsonify({
         "success": True,
         "date": date_str,
-        "consumedMl": log.amount_ml if log else 2250.0,
+        "consumedMl": log.amount_ml if log else None,
         "targetMl": target,
-        "score": log.score if log else 75,
-        "hydrationPercentage": round(((log.amount_ml if log else 2250.0) / target) * 100),
+        "score": log.score if log else None,
+        "hydrationPercentage": round(log.amount_ml / target * 100) if log and target else None,
     }), 200
 
 
@@ -84,7 +88,7 @@ def log_hydration():
     date_str = body.get("date", datetime.now().strftime("%Y-%m-%d"))
 
     profile = UserProfileService.get_or_create_profile(request.user.id)
-    target = profile.water_intake_target or 3000.0
+    target = profile.water_intake_target
 
     log = HydrationLog.query.filter_by(user_id=request.user.id, date=date_str).first()
     if not log:
@@ -92,8 +96,9 @@ def log_hydration():
         db.session.add(log)
     else:
         log.amount_ml += amount_ml
+        log.target_ml = target
 
-    log.score = min(100, int((log.amount_ml / target) * 100))
+    log.score = min(100, int((log.amount_ml / target) * 100)) if target else None
     db.session.commit()
 
     return jsonify({
@@ -115,12 +120,7 @@ def get_sleep():
 
     return jsonify({
         "success": True,
-        "sleep": log.to_dict() if log else {
-            "durationHours": 7.5,
-            "quality": "GOOD",
-            "recoveryScore": 85,
-            "notes": "Optimal recovery window met for hypertrophy.",
-        },
+        "sleep": log.to_dict() if log else None,
     }), 200
 
 
@@ -132,8 +132,12 @@ def log_sleep():
         return error_response("Authentication required", 401)
 
     body = request.get_json() or {}
-    duration = float(body.get("durationHours", 7.5))
-    quality = body.get("quality", "GOOD").upper()
+    if "durationHours" not in body or "quality" not in body:
+        return error_response("durationHours and quality are required", 400)
+    duration = float(body["durationHours"])
+    quality = body["quality"].upper()
+    if duration <= 0 or quality not in {"POOR", "FAIR", "GOOD", "EXCELLENT"}:
+        return error_response("Provide a valid sleep duration and quality", 400)
     notes = body.get("notes")
     date_str = body.get("date", datetime.now().strftime("%Y-%m-%d"))
 
@@ -180,7 +184,7 @@ def get_photo_timeline():
             "id": m.id,
             "date": m.created_at.strftime("%Y-%m-%d %H:%M") if m.created_at else None,
             "mealType": m.meal_type,
-            "imageUrl": m.image_url or "https://images.unsplash.com/photo-1546069901-ba9599a7e63c?w=800",
+            "imageUrl": m.image_url,
             "mealScore": m.meal_score,
             "totalCalories": round(m.total_calories),
             "totalProtein": round(m.total_protein, 1),
@@ -229,9 +233,13 @@ def log_weight():
         return error_response("Authentication required", 401)
 
     body = request.get_json() or {}
-    weight_kg = float(body.get("weightKg", 70.0))
+    if "weightKg" not in body:
+        return error_response("weightKg is required", 400)
+    weight_kg = float(body["weightKg"])
 
     profile = UserProfileService.get_or_create_profile(request.user.id)
+    if not profile.onboarding_complete:
+        return error_response("Complete onboarding before updating weight", 409)
     profile.weight = weight_kg
 
     from services.health_analysis_service import HealthAnalysisService

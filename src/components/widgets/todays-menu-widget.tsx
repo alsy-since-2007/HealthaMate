@@ -48,21 +48,21 @@ export function TodaysMenuWidget({
   ];
 
   return (
-    <div className="p-6 rounded-2xl bg-white/[0.02] border border-white/5 space-y-5">
+    <div className="p-6 rounded-2xl bg-muted border border-border space-y-5">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-white/5">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-border">
         <div className="flex items-center gap-2.5">
           <div className="p-2 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-400">
             <Utensils className="w-5 h-5" />
           </div>
           <div>
-            <h3 className="text-sm font-bold text-white flex items-center gap-2">
+            <h3 className="text-sm font-bold text-foreground flex items-center gap-2">
               Today&apos;s Mess Schedule
               <span className="text-[10px] px-2 py-0.5 rounded-full bg-emerald-950/80 border border-emerald-500/30 text-emerald-300 font-mono">
                 {cycleTitle}
               </span>
             </h3>
-            <span className="text-xs text-gray-400">IIM Sambalpur Dining Hall</span>
+            <span className="text-xs text-muted-foreground">IIM Sambalpur Dining Hall</span>
           </div>
         </div>
 
@@ -83,11 +83,11 @@ export function TodaysMenuWidget({
               className={`px-3 py-2 rounded-xl text-xs font-medium text-left transition-all cursor-pointer ${
                 isActive
                   ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 shadow-sm'
-                  : 'bg-white/[0.02] hover:bg-white/[0.05] text-gray-400 border border-transparent'
+                  : 'bg-muted hover:bg-muted text-muted-foreground border border-transparent'
               }`}
             >
-              <div className="font-semibold capitalize text-white">{tab.type.toLowerCase()}</div>
-              <div className="text-[10px] text-gray-400 font-mono mt-0.5">{tab.time}</div>
+              <div className="font-semibold capitalize text-foreground">{tab.type.toLowerCase()}</div>
+              <div className="text-[10px] text-muted-foreground font-mono mt-0.5">{tab.time}</div>
             </button>
           );
         })}
@@ -95,9 +95,9 @@ export function TodaysMenuWidget({
 
       {/* Items List in current meal */}
       <div className="space-y-2">
-        <div className="text-xs font-semibold uppercase tracking-wider text-gray-400 flex items-center justify-between">
+        <div className="text-xs font-semibold uppercase tracking-wider text-muted-foreground flex items-center justify-between">
           <span>Scheduled Dishes ({selectedMeal.items.length})</span>
-          <span className="text-[11px] font-mono text-gray-400">Standard Mess Portion</span>
+          <span className="text-[11px] font-mono text-muted-foreground">Standard Mess Portion</span>
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
@@ -106,18 +106,18 @@ export function TodaysMenuWidget({
             return (
               <div
                 key={item.id}
-                className="p-3 rounded-xl bg-white/[0.02] border border-white/5 hover:border-emerald-500/30 transition-all flex items-center justify-between gap-3 group"
+                className="p-3 rounded-xl bg-muted border border-border hover:border-emerald-500/30 transition-all flex items-center justify-between gap-3 group"
               >
                 <div className="min-w-0">
                   <div className="flex items-center gap-2">
-                    <span className="text-sm font-semibold text-white truncate group-hover:text-emerald-300 transition-colors">
+                    <span className="text-sm font-semibold text-foreground truncate group-hover:text-emerald-300 transition-colors">
                       {food.name}
                     </span>
-                    <span className="text-[10px] px-1.5 py-0.2 rounded bg-white/5 text-gray-400 font-mono flex-shrink-0">
+                    <span className="text-[10px] px-1.5 py-0.2 rounded bg-muted text-muted-foreground font-mono flex-shrink-0">
                       {food.category}
                     </span>
                   </div>
-                  <div className="text-[11px] text-gray-400 flex items-center gap-2 mt-1 font-mono">
+                  <div className="text-[11px] text-muted-foreground flex items-center gap-2 mt-1 font-mono">
                     <span>{food.calories} kcal</span>
                     <span>&bull;</span>
                     <span className="text-emerald-400">{food.protein}g P</span>

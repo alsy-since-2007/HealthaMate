@@ -1,40 +1,32 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { db } from '@/lib/db';
-import { generatePersonalizedRecommendations } from '@/lib/personalization-engine';
-import { DayOfWeek, MealType } from '@/lib/types';
 
-export async function GET(req: NextRequest) {
+export async function GET(request: NextRequest) {
+  const backendBase = process.env.NEXT_PUBLIC_BACKEND_URL?.trim().replace(/\/+$/, '');
+  if (!backendBase) {
+    return NextResponse.json(
+      { success: false, error: 'Backend URL not configured' },
+      { status: 503 }
+    );
+  }
+
   try {
-    const userId = req.nextUrl.searchParams.get('userId') || 'user_alsy_iimsbp';
-    const user = db.getUserById(userId);
-
-    if (!user || !user.profile) {
-      return NextResponse.json({ success: true, recommendations: db.getRecommendations(userId) });
-    }
-
-    // Dynamic recommendations using current profile & today's intake
-    const recommendations = generatePersonalizedRecommendations({
-      profile: user.profile,
-      todayIntake: {
-        calories: 1075,
-        protein: 40.1,
-        carbs: 172.0,
-        fat: 24.3,
-        fiber: 25.9,
-        waterIntakeMl: 2250
+    const authorization = request.headers.get('authorization');
+    const backendResponse = await fetch(`${backendBase}/recommendations`, {
+      headers: authorization ? { Authorization: authorization } : {},
+      cache: 'no-store',
+    });
+    const responseBody = await backendResponse.text();
+    return new NextResponse(responseBody, {
+      status: backendResponse.status,
+      headers: {
+        'Content-Type': backendResponse.headers.get('content-type') || 'application/json',
       },
-      currentDayOfWeek: 'MONDAY' as DayOfWeek,
-      nextDayOfWeek: 'TUESDAY' as DayOfWeek,
-      nextMealType: 'DINNER' as MealType,
-      menu: db.getMonthlyMenu(10, 2026)
     });
-
-    return NextResponse.json({
-      success: true,
-      count: recommendations.length,
-      recommendations
-    });
-  } catch (err: any) {
-    return NextResponse.json({ success: false, error: err.message }, { status: 500 });
+  } catch (error) {
+    console.error('[recommendations] Backend request failed:', error);
+    return NextResponse.json(
+      { success: false, error: 'Recommendation service unavailable' },
+      { status: 503 }
+    );
   }
 }

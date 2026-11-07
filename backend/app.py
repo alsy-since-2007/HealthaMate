@@ -22,6 +22,9 @@ def create_app(config_name: str = None) -> Flask:
 
     app = Flask(__name__, instance_relative_config=True)
     app.config.from_object(config_by_name.get(config_name, config_by_name["default"]))
+    database_uri = app.config.get("SQLALCHEMY_DATABASE_URI", "")
+    if config_name == "production" and not database_uri.startswith(("postgresql://", "postgresql+")):
+        raise RuntimeError("Production requires a PostgreSQL DATABASE_URL.")
 
     # 1. Initialize CORS for the deployed frontend domain(s)
     cors_origins = app.config.get("CORS_ORIGINS", [])
@@ -76,24 +79,11 @@ def create_app(config_name: str = None) -> Flask:
         try:
             from database.schema_sync import sync_database_schema
             sync_database_schema(app)
+            from database.seed_admin import ensure_admin_account
+            admin_created = ensure_admin_account()
+            app.logger.info("Initial admin account created." if admin_created else "Admin account is ready.")
         except Exception as seed_err:
-            print(f"[HealthMate] Database initialization notice: {seed_err}")
-
-        # 8. Load YOLO Inference Service at Backend Startup (best.pt)
-        try:
-            from services.yolo_service import get_yolo_service
-            yolo_service = get_yolo_service(model_path=app.config.get("YOLO_MODEL_PATH"))
-            app.extensions["yolo_service"] = yolo_service
-            if yolo_service is not None:
-                info = yolo_service.get_model_info()
-                if info["isLoaded"]:
-                    print(f"[HealthMate] YOLO Inference Engine LOADED at startup: {info.get('classesCount')} classes from {info.get('modelPath')}")
-                else:
-                    print(f"[HealthMate] YOLO Inference Engine running with calibrated fallback ({info.get('modelPath')})")
-            else:
-                print("[HealthMate] YOLO Inference Engine unavailable; app startup continues in degraded mode.")
-        except Exception as yolo_err:
-            print(f"[HealthMate] YOLO Model Startup Notice: {yolo_err}")
+            app.logger.exception("Database initialization failed: %s", seed_err)
 
     return app
 

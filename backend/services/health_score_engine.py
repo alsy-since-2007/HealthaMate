@@ -30,7 +30,10 @@ class HealthScoreEngine:
         reasons = []
 
         # 1. Protein check
-        target_meal_protein = (profile.target_protein or 120.0) / 3.0  # Approx per main meal
+        if profile.target_protein is None or profile.target_carbs is None:
+            raise ValueError("Completed profile nutrition targets are required to score a meal")
+
+        target_meal_protein = profile.target_protein / 3.0
         if protein >= target_meal_protein * 0.9:
             score += 8
             reasons.append("Good Protein ✅")
@@ -47,7 +50,7 @@ class HealthScoreEngine:
             reasons.append("Low Fiber ⚠️")
 
         # 3. Carbohydrate and Glycemic balance
-        target_meal_carbs = (profile.target_carbs or 300.0) / 3.0
+        target_meal_carbs = profile.target_carbs / 3.0
         if carbs > target_meal_carbs * 1.3:
             score -= 6
             reasons.append("High Carbs ⚠️")
@@ -62,7 +65,7 @@ class HealthScoreEngine:
             reasons.append("Diverse Tray 🥗")
 
         # 5. Goal Alignment check
-        goal = (profile.goal_type or "MAINTENANCE").upper()
+        goal = (profile.goal_type or "").upper()
         if goal in ("WEIGHT_LOSS", "FAT_LOSS"):
             if calories > 800:
                 score -= 8
@@ -92,10 +95,13 @@ class HealthScoreEngine:
         profile: Profile,
         date_str: Optional[str] = None,
         persist: bool = True,
-    ) -> Dict[str, Any]:
+    ) -> Optional[Dict[str, Any]]:
         """Compute comprehensive daily 0-100 Health Score across all lifestyle dimensions."""
         if not date_str:
             date_str = datetime.now().strftime("%Y-%m-%d")
+
+        if not profile.onboarding_complete:
+            return None
 
         # Query all meals on date
         today_start = datetime.strptime(date_str, "%Y-%m-%d").replace(tzinfo=timezone.utc)
@@ -113,83 +119,73 @@ class HealthScoreEngine:
         total_fat = sum(m.total_fat for m in meals)
         total_fiber = sum(m.total_fiber for m in meals)
 
-        # 1. Calorie Subscore (20 pts max)
-        cal_target = profile.target_calories or 2200.0
-        cal_dev = abs(total_cals - cal_target)
-        if cal_dev <= 150:
-            cal_score = 95
-        elif cal_dev <= 350:
-            cal_score = 80
-        elif cal_dev <= 600:
-            cal_score = 65
-        else:
-            cal_score = 50
-
-        # 2. Protein Subscore (20 pts max)
-        prot_target = profile.target_protein or 120.0
-        prot_ratio = (total_prot / prot_target) if prot_target > 0 else 1.0
-        if prot_ratio >= 0.95:
-            prot_score = 98
-        elif prot_ratio >= 0.80:
-            prot_score = 85
-        elif prot_ratio >= 0.65:
-            prot_score = 70
-        else:
-            prot_score = 55
-
-        # 3. Fiber Subscore (15 pts max)
-        fiber_target = profile.target_fiber or 32.0
-        fiber_ratio = (total_fiber / fiber_target) if fiber_target > 0 else 1.0
-        fiber_score = min(98, max(50, int(fiber_ratio * 95)))
-
-        # 4. Diversity Subscore (15 pts max)
-        food_categories = set()
-        for m in meals:
-            for f in m.foods:
-                food_categories.add(f.generic_class or "Dish")
-        diversity_count = len(food_categories)
-        diversity_score = 95 if diversity_count >= 5 else (80 if diversity_count >= 3 else 65)
-
-        # 5. Timing Subscore (10 pts max)
-        timing_score = 90 if len(meals) >= 3 else 75
-
-        # 6. Hydration Subscore (10 pts max)
         hydro = HydrationLog.query.filter_by(user_id=user_id, date=date_str).first()
-        hydro_ml = hydro.amount_ml if hydro else 2200.0
-        hydro_target = profile.water_intake_target or 3000.0
-        hydro_score = min(98, max(50, int((hydro_ml / hydro_target) * 95)))
+        if not meals and not hydro:
+            return None
 
-        # 7. Goal Alignment Subscore (10 pts max)
-        goal_score = int((cal_score * 0.5) + (prot_score * 0.5))
+        calorie_score = None
+        protein_score = None
+        fiber_score = None
+        diversity_score = None
+        timing_score = None
+        hydration_score = None
+        goal_score = None
+        cal_target = profile.target_calories
+        prot_target = profile.target_protein
+        fiber_target = profile.target_fiber
 
-        # Overall Weighted Score (0 - 100)
-        overall_score = round(
-            cal_score * 0.25
-            + prot_score * 0.25
-            + fiber_score * 0.15
-            + diversity_score * 0.15
-            + hydro_score * 0.10
-            + timing_score * 0.10
-        )
-        overall_score = max(45, min(99, overall_score))
+        if meals and cal_target and prot_target and fiber_target:
+            cal_deviation = abs(total_cals - cal_target) / cal_target
+            calorie_score = max(0, round(100 * (1 - cal_deviation)))
+            protein_score = max(0, min(100, round(total_prot / prot_target * 100)))
+            fiber_score = max(0, min(100, round(total_fiber / fiber_target * 100)))
 
-        # Improvement suggestions
+            food_categories = {
+                food.generic_class
+                for meal in meals
+                for food in meal.foods
+                if food.generic_class
+            }
+            diversity_score = min(100, len(food_categories) * 20)
+            timing_score = min(100, len(meals) * 30)
+            goal_score = round((calorie_score + protein_score) / 2)
+
+        if hydro and profile.water_intake_target:
+            hydration_score = max(
+                0,
+                min(100, round(hydro.amount_ml / profile.water_intake_target * 100)),
+            )
+
+        weighted_scores = [
+            (calorie_score, 0.25),
+            (protein_score, 0.25),
+            (fiber_score, 0.15),
+            (diversity_score, 0.15),
+            (hydration_score, 0.10),
+            (timing_score, 0.10),
+        ]
+        available_scores = [(score, weight) for score, weight in weighted_scores if score is not None]
+        total_weight = sum(weight for _, weight in available_scores)
+        if not total_weight:
+            return None
+        overall_score = round(sum(score * weight for score, weight in available_scores) / total_weight)
+
         suggestions = []
-        if prot_score < 80:
-            suggestions.append(f"Add extra katori of Dal or Paneer to bridge the remaining {round(max(0, prot_target - total_prot))}g protein deficit.")
-        if fiber_score < 80:
-            suggestions.append("Incorporate fresh sliced cucumber-carrot salad and sprouted moong at dinner.")
-        if hydro_score < 80:
-            suggestions.append(f"Hydration is below optimal. Drink an extra 500ml of water before study hours.")
-        if not suggestions:
-            suggestions.append("Excellent nutritional discipline today! Maintain this balanced macro intake.")
+        if protein_score is not None and protein_score < 100:
+            suggestions.append(f"Logged protein is {round(total_prot)}g of your {round(prot_target)}g target.")
+        if fiber_score is not None and fiber_score < 100:
+            suggestions.append(f"Logged fiber is {round(total_fiber)}g of your {round(fiber_target)}g target.")
+        if hydration_score is not None and hydration_score < 100:
+            suggestions.append(f"Logged water is {round(hydro.amount_ml)}ml of your {round(profile.water_intake_target)}ml target.")
 
-        explanation = (
-            f"Overall Health Score is {overall_score}/100. "
-            f"Calories: {round(total_cals)}/{round(cal_target)} kcal ({cal_score}%), "
-            f"Protein: {round(total_prot)}g/{round(prot_target)}g ({prot_score}%), "
-            f"Fiber: {round(total_fiber)}g ({fiber_score}%)."
-        )
+        measured = []
+        if calorie_score is not None:
+            measured.append(f"Calories: {round(total_cals)}/{round(cal_target)} kcal")
+            measured.append(f"Protein: {round(total_prot)}g/{round(prot_target)}g")
+            measured.append(f"Fiber: {round(total_fiber)}g/{round(fiber_target)}g")
+        if hydration_score is not None:
+            measured.append(f"Water: {round(hydro.amount_ml)}ml/{round(profile.water_intake_target)}ml")
+        explanation = f"Score based on recorded data: {', '.join(measured)}."
 
         if persist:
             # Check if record exists for date
@@ -199,12 +195,12 @@ class HealthScoreEngine:
                 db.session.add(log)
 
             log.overall_score = overall_score
-            log.calorie_score = cal_score
-            log.protein_score = prot_score
+            log.calorie_score = calorie_score
+            log.protein_score = protein_score
             log.fiber_score = fiber_score
             log.diversity_score = diversity_score
             log.timing_score = timing_score
-            log.hydration_score = hydro_score
+            log.hydration_score = hydration_score
             log.goal_alignment_score = goal_score
             log.explanation = explanation
             log.improvement_suggestions = json.dumps(suggestions)
@@ -214,12 +210,12 @@ class HealthScoreEngine:
             "date": date_str,
             "overallScore": overall_score,
             "subscores": {
-                "calories": cal_score,
-                "protein": prot_score,
+                "calories": calorie_score,
+                "protein": protein_score,
                 "fiber": fiber_score,
                 "diversity": diversity_score,
                 "timing": timing_score,
-                "hydration": hydro_score,
+                "hydration": hydration_score,
                 "goalAlignment": goal_score,
             },
             "explanation": explanation,

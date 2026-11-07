@@ -10,15 +10,15 @@ interface InsightsFeedProps {
 
 export function InsightsFeed({ insights }: InsightsFeedProps) {
   return (
-    <div className="p-6 rounded-2xl bg-white/[0.02] border border-white/5 space-y-4">
-      <div className="flex items-center justify-between pb-2 border-b border-white/5">
+    <div className="p-6 rounded-2xl bg-muted border border-border space-y-4">
+      <div className="flex items-center justify-between pb-2 border-b border-border">
         <div className="flex items-center gap-2">
           <div className="p-1.5 rounded-lg bg-emerald-500/10 border border-emerald-500/20 text-emerald-400">
             <Sparkles className="w-4 h-4" />
           </div>
           <div>
-            <h4 className="text-sm font-bold text-white">HealthMate Intelligence Feed</h4>
-            <span className="text-[11px] text-gray-400">Algorithmic Weekly Pattern Discovery</span>
+            <h4 className="text-sm font-bold text-foreground">HealthMate Intelligence Feed</h4>
+            <span className="text-[11px] text-muted-foreground">Algorithmic Weekly Pattern Discovery</span>
           </div>
         </div>
         <span className="text-xs px-2 py-0.5 rounded-full bg-emerald-950/80 border border-emerald-500/30 text-emerald-300 font-mono">
@@ -39,11 +39,11 @@ export function InsightsFeed({ insights }: InsightsFeedProps) {
                   ? 'bg-emerald-950/20 border-emerald-500/20 hover:border-emerald-500/40'
                   : isAttention
                   ? 'bg-amber-950/20 border-amber-500/20 hover:border-amber-500/40'
-                  : 'bg-white/[0.02] border-white/5'
+                  : 'bg-muted border-border'
               }`}
             >
               <div className="flex items-start gap-2.5">
-                <div className="p-1.5 rounded-lg bg-black/40 mt-0.5">
+                <div className="p-1.5 rounded-lg bg-muted mt-0.5">
                   {ins.trend === 'UP' ? (
                     <TrendingUp className={`w-3.5 h-3.5 ${isPositive ? 'text-emerald-400' : 'text-amber-400'}`} />
                   ) : ins.trend === 'DOWN' ? (
@@ -55,7 +55,7 @@ export function InsightsFeed({ insights }: InsightsFeedProps) {
 
                 <div className="space-y-1 flex-1">
                   <div className="flex items-center justify-between">
-                    <h5 className="text-xs font-bold text-white">
+                    <h5 className="text-xs font-bold text-foreground">
                       {ins.title}
                     </h5>
                     {ins.percentageChange !== undefined && (
@@ -70,7 +70,7 @@ export function InsightsFeed({ insights }: InsightsFeedProps) {
                       </span>
                     )}
                   </div>
-                  <p className="text-xs text-gray-300 leading-relaxed">
+                  <p className="text-xs text-theme-secondary leading-relaxed">
                     {ins.description}
                   </p>
                 </div>

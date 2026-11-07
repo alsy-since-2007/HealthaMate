@@ -299,27 +299,37 @@ class YOLOService:
         start_time = time.time()
         img, img_w, img_h = self._load_image(image_source)
 
-        if self.model is not None and img is not None:
-            try:
-                results = self.model.predict(
-                    source=img,
-                    conf=confidence_threshold,
-                    verbose=False,
-                )
-                inference_time = round((time.time() - start_time) * 1000, 1)
-                parsed = self._parse_yolo_results(results, img_w, img_h, inference_time)
+        if img is None or self.model is None:
+            return {
+                "success": False,
+                "error": "Unable to load image or YOLO model",
+                "foods": [],
+                "detections": [],
+                "pipeline": "YOLO-HealthMate-V1",
+                "modelStatus": "UNAVAILABLE",
+                "inferenceTimeMs": round((time.time() - start_time) * 1000, 1),
+            }
 
-                if parsed["detections"]:
-                    return parsed
-                else:
-                    logger.info("YOLO found 0 food detections in image. Applying calibrated tray fallback.")
-            except Exception as e:
-                logger.error(f"YOLO inference exception: {e}. Falling back to calibrated tray detection.")
+        try:
+            results = self.model.predict(
+                source=img,
+                conf=confidence_threshold,
+                verbose=False,
+            )
+        except Exception as exc:
+            logger.exception("YOLO inference failed: %s", exc)
+            return {
+                "success": False,
+                "error": "YOLO inference failed",
+                "foods": [],
+                "detections": [],
+                "pipeline": "YOLO-HealthMate-V1",
+                "modelStatus": "UNAVAILABLE",
+                "inferenceTimeMs": round((time.time() - start_time) * 1000, 1),
+            }
 
-        # Default calibrated meal tray predictions based on meal type
-        calibrated = self._generate_calibrated_detections(meal_type.upper(), day_of_week.upper())
-        calibrated["inferenceTimeMs"] = round((time.time() - start_time) * 1000, 1)
-        return calibrated
+        inference_time = round((time.time() - start_time) * 1000, 1)
+        return self._parse_yolo_results(results, img_w, img_h, inference_time)
 
     def _parse_yolo_results(
         self,
@@ -607,4 +617,3 @@ def get_yolo_service(model_path: Optional[str] = None) -> Optional[YOLOService]:
             _yolo_instance = None
             return None
     return _yolo_instance
-

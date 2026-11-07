@@ -97,7 +97,7 @@ export function LandingNavbar() {
 
           <button
             onClick={() => setViewStage('signup')}
-            className="px-3.5 py-1.5 rounded-xl text-xs font-semibold bg-[var(--primary)] hover:brightness-110 text-white transition-all cursor-pointer shadow-[0_10px_20px_rgba(59,130,246,0.25)]"
+            className="px-3.5 py-1.5 rounded-xl text-xs font-semibold bg-[var(--primary)] hover:brightness-110 text-foreground transition-all cursor-pointer shadow-[0_10px_20px_rgba(59,130,246,0.25)]"
           >
             Create Account
           </button>
@@ -154,7 +154,7 @@ export function LandingNavbar() {
                   setMobileMenuOpen(false);
                   setViewStage('login');
                 }}
-                className="py-2 rounded-xl text-xs font-semibold bg-[var(--primary)] text-white text-center"
+                className="py-2 rounded-xl text-xs font-semibold bg-[var(--primary)] text-foreground text-center"
               >
                 Create Account
               </button>

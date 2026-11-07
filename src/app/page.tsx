@@ -119,6 +119,25 @@ export default function HealthMateApp() {
 
   // 6. STAGE: APPLICATION SHELL (DASHBOARD & ALL FEATURES)
   const renderContent = () => {
+    if (
+      currentUser?.role === 'STUDENT' &&
+      currentUser.profile?.onboardingComplete !== true &&
+      activeTab !== 'dashboard'
+    ) {
+      return (
+        <section className="rounded-2xl border border-border bg-card p-8 text-center">
+          <h1 className="text-xl font-semibold text-foreground">Profile Incomplete</h1>
+          <p className="mt-2 text-sm text-muted-foreground">Complete onboarding before viewing personalized health information.</p>
+          <button
+            onClick={() => setViewStage('onboarding')}
+            className="mt-5 rounded-xl bg-emerald-400 px-5 py-2.5 text-sm font-bold text-black hover:bg-emerald-300"
+          >
+            Complete onboarding
+          </button>
+        </section>
+      );
+    }
+
     switch (activeTab) {
       case 'dashboard':
         return (
@@ -166,7 +185,7 @@ export default function HealthMateApp() {
   };
 
   return (
-    <div className="min-h-screen bg-[#080c10] text-gray-100 flex flex-col font-sans selection:bg-emerald-500 selection:text-black">
+    <div className="min-h-screen bg-background text-foreground flex flex-col font-sans selection:bg-emerald-500 selection:text-black">
       {/* 1. Global Modals */}
       <TrayScannerModal
         isOpen={isScanModalOpen}
@@ -227,7 +246,7 @@ export default function HealthMateApp() {
         <div className="min-h-screen py-6 px-4 flex flex-col items-center justify-center bg-gradient-to-b from-[#05070a] via-[#090d10] to-[#040608]">
           {/* View Mode Helper Notice */}
           <div className="mb-4 text-center">
-            <span className="text-xs text-gray-400 font-mono flex items-center justify-center gap-1.5">
+            <span className="text-xs text-muted-foreground font-mono flex items-center justify-center gap-1.5">
               <Smartphone className="w-4 h-4 text-emerald-400" />
               IIM Sambalpur HealthMate Mobile App Shell
             </span>
@@ -240,14 +259,14 @@ export default function HealthMateApp() {
           </div>
 
           {/* Smartphone Chassis Container */}
-          <div className="w-full max-w-[410px] h-[840px] bg-[#090d10] border-[6px] border-[#222930] rounded-[48px] shadow-[0_25px_70px_rgba(0,0,0,0.85)] flex flex-col overflow-hidden relative">
+          <div className="w-full max-w-[410px] h-[840px] bg-card border-[6px] border-[#222930] rounded-[48px] shadow-[0_25px_70px_rgba(0,0,0,0.85)] flex flex-col overflow-hidden relative">
             {/* iOS Dynamic Island */}
-            <div className="w-full pt-3 px-6 flex items-center justify-between text-white text-[11px] font-mono z-20 flex-shrink-0">
+            <div className="w-full pt-3 px-6 flex items-center justify-between text-foreground text-[11px] font-mono z-20 flex-shrink-0">
               <span className="font-semibold">9:41</span>
-              <div className="w-24 h-4.5 bg-black rounded-full flex items-center justify-center border border-white/10">
+              <div className="w-24 h-4.5 bg-background rounded-full flex items-center justify-center border border-border">
                 <div className="w-2 h-2 rounded-full bg-emerald-500/80 mr-1" />
               </div>
-              <div className="flex items-center gap-1 text-gray-300">
+              <div className="flex items-center gap-1 text-theme-secondary">
                 <Signal className="w-3 h-3" />
                 <Wifi className="w-3 h-3" />
                 <Battery className="w-3.5 h-3.5" />
@@ -255,12 +274,12 @@ export default function HealthMateApp() {
             </div>
 
             {/* Mobile Header Bar */}
-            <div className="px-4 py-3 flex items-center justify-between border-b border-white/[0.08] flex-shrink-0 z-20 bg-[#090d10]">
+            <div className="px-4 py-3 flex items-center justify-between border-b border-border flex-shrink-0 z-20 bg-card">
               <div className="flex items-center gap-2">
                 <div className="w-7 h-7 rounded-lg bg-emerald-500/20 border border-emerald-500/30 flex items-center justify-center text-emerald-400 font-bold text-xs">
                   HM
                 </div>
-                <span className="text-xs font-bold text-white">HealthMate IIM SBP</span>
+                <span className="text-xs font-bold text-foreground">HealthMate IIM SBP</span>
               </div>
               <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-emerald-950 text-emerald-300 border border-emerald-500/30">
                 Monday Mess

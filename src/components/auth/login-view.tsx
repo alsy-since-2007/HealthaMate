@@ -40,8 +40,8 @@ export function LoginView() {
   };
 
   return (
-    <main className="flex min-h-screen items-center justify-center bg-[#080c10] px-4 py-10 text-white">
-      <section className="w-full max-w-md rounded-3xl border border-white/10 bg-[#111820] p-7 shadow-2xl shadow-black/40 sm:p-9">
+    <main className="flex min-h-screen items-center justify-center bg-background px-4 py-10 text-foreground">
+      <section className="w-full max-w-md rounded-3xl border border-border bg-card p-7 shadow-2xl shadow-black/40 sm:p-9">
         <div className="mb-8 flex items-center justify-center gap-3">
           <span className="flex h-11 w-11 items-center justify-center rounded-2xl border border-emerald-400/25 bg-emerald-400/10 text-emerald-300">
             <Activity className="h-5 w-5" />
@@ -57,7 +57,7 @@ export function LoginView() {
         <form className="space-y-4" onSubmit={handleSubmit}>
           <label className="block">
             <span className="mb-2 block text-sm text-slate-300">Institute Email</span>
-            <span className="flex items-center gap-3 rounded-xl border border-white/10 bg-[#0b1117] px-3.5 focus-within:border-emerald-400/60">
+            <span className="flex items-center gap-3 rounded-xl border border-border bg-input px-3.5 focus-within:border-emerald-400/60">
               <Mail className="h-4 w-4 shrink-0 text-slate-500" />
               <input
                 autoComplete="email"
@@ -73,7 +73,7 @@ export function LoginView() {
 
           <label className="block">
             <span className="mb-2 block text-sm text-slate-300">Password</span>
-            <span className="flex items-center gap-3 rounded-xl border border-white/10 bg-[#0b1117] px-3.5 focus-within:border-emerald-400/60">
+            <span className="flex items-center gap-3 rounded-xl border border-border bg-input px-3.5 focus-within:border-emerald-400/60">
               <LockKeyhole className="h-4 w-4 shrink-0 text-slate-500" />
               <input
                 autoComplete="current-password"
@@ -114,7 +114,7 @@ export function LoginView() {
           {showContactAdmin && <p className="mt-2 text-sm text-slate-300">Contact administrator</p>}
         </div>
 
-        <p className="mt-7 border-t border-white/10 pt-6 text-center text-sm text-slate-400">
+        <p className="mt-7 border-t border-border pt-6 text-center text-sm text-slate-400">
           Don&apos;t have an account?{' '}
           <button className="font-medium text-emerald-300 hover:text-emerald-200" onClick={() => setViewStage('signup')} type="button">
             Create Account
