@@ -57,6 +57,9 @@ const getPersistedViewStage = (): ViewStage => {
   return parsed && ['landing', 'login', 'signup', 'onboarding', 'app'].includes(parsed) ? parsed : 'landing';
 };
 
+const getAuthenticatedViewStage = (user: User): ViewStage =>
+  user.role === 'STUDENT' && user.profile?.onboardingComplete !== true ? 'onboarding' : 'app';
+
 interface AppState {
   viewStage: ViewStage;
   setViewStage: (stage: ViewStage) => void;
@@ -105,8 +108,9 @@ export const useAppStore = create<AppState>((set) => ({
   currentUser: null,
   sessionToken: null,
   isAuthenticated: false,
-  setCurrentUser: (user, token, stage = 'app') => {
+  setCurrentUser: (user, token, stage) => {
     const nextToken = token || null;
+    const nextStage = user ? stage || getAuthenticatedViewStage(user) : 'landing';
     if (typeof window !== 'undefined') {
       if (nextToken) {
         localStorage.setItem(STORAGE_KEYS.token, nextToken);
@@ -118,7 +122,7 @@ export const useAppStore = create<AppState>((set) => ({
       } else {
         localStorage.removeItem(STORAGE_KEYS.user);
       }
-      localStorage.setItem(STORAGE_KEYS.viewStage, JSON.stringify(user ? stage : 'landing'));
+      localStorage.setItem(STORAGE_KEYS.viewStage, JSON.stringify(nextStage));
     }
     set((state) => {
       const isNewUser = !!user && state.currentUser?.id !== user.id;
@@ -130,7 +134,7 @@ export const useAppStore = create<AppState>((set) => ({
         currentUser: user,
         sessionToken: nextToken,
         isAuthenticated: !!user && !!nextToken,
-        viewStage: user && nextToken ? stage : 'landing',
+        viewStage: user && nextToken ? nextStage : 'landing',
         hydrationLoggedMl: isNewUser ? 0 : state.hydrationLoggedMl,
         unreadNotifications: isNewUser ? 0 : state.unreadNotifications,
       };
@@ -138,9 +142,14 @@ export const useAppStore = create<AppState>((set) => ({
   },
 
   updateCurrentUserProfile: (profile) =>
-    set((state) => ({
-      currentUser: state.currentUser ? { ...state.currentUser, profile } : null
-    })),
+    set((state) => {
+      if (!state.currentUser) return {};
+      const currentUser = { ...state.currentUser, profile };
+      if (typeof window !== 'undefined') {
+        localStorage.setItem(STORAGE_KEYS.user, JSON.stringify(currentUser));
+      }
+      return { currentUser };
+    }),
 
   logout: () => {
     if (typeof window !== 'undefined') {
@@ -171,7 +180,7 @@ export const useAppStore = create<AppState>((set) => ({
     const savedStage = getPersistedViewStage();
     const hasPersistedSession = !!persistedUser && !!persistedToken;
     const persistedStage = hasPersistedSession
-      ? 'app'
+      ? getAuthenticatedViewStage(persistedUser)
       : savedStage === 'login' || savedStage === 'signup'
         ? savedStage
         : 'landing';

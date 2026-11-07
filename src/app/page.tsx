@@ -31,6 +31,13 @@ import { isAxiosError } from 'axios';
 export default function HealthMateApp() {
   const { viewStage, setViewStage, viewMode, setViewMode, currentUser, hydrate, setCurrentUser } = useAppStore();
   const [activeTab, setActiveTab] = useState('dashboard');
+  const [successMessage, setSuccessMessage] = useState<string | null>(null);
+
+  React.useEffect(() => {
+    if (!successMessage) return;
+    const timeout = window.setTimeout(() => setSuccessMessage(null), 4000);
+    return () => window.clearTimeout(timeout);
+  }, [successMessage]);
 
   React.useEffect(() => {
     hydrate();
@@ -92,6 +99,12 @@ export default function HealthMateApp() {
     refreshMeals();
   };
 
+  const handleOnboardingComplete = () => {
+    setActiveTab('dashboard');
+    setViewStage('app');
+    setSuccessMessage('Profile completed successfully.');
+  };
+
   // 1. STAGE: LANDING PAGE (DEFAULT FOR UNATHENTICATED VISITORS)
   if (viewStage === 'landing') {
     return (
@@ -114,7 +127,7 @@ export default function HealthMateApp() {
 
   // 3. STAGE: ONBOARDING WIZARD
   if (viewStage === 'onboarding') {
-    return <OnboardingWizard onComplete={() => setViewStage('app')} />;
+    return <OnboardingWizard onComplete={handleOnboardingComplete} />;
   }
 
   // 6. STAGE: APPLICATION SHELL (DASHBOARD & ALL FEATURES)
@@ -200,6 +213,16 @@ export default function HealthMateApp() {
 
       {/* 2. Cookie & Privacy Consent Banner */}
       <CookieBanner />
+
+      {successMessage && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="fixed right-4 top-4 z-[100] rounded-xl border border-emerald-500/30 bg-card px-4 py-3 text-sm font-medium text-foreground shadow-lg"
+        >
+          {successMessage}
+        </div>
+      )}
 
       {/* 3. DESKTOP VIEW MODE */}
       {viewMode === 'desktop' && (
