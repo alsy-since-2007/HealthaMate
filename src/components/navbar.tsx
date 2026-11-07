@@ -13,6 +13,7 @@ import {
   Menu as MenuIcon
 } from 'lucide-react';
 import { useAppStore } from '@/lib/store';
+import { AuthService } from '@/services/auth.service';
 import { ThemeToggle } from './theme-toggle';
 import { DeviceToggle } from './device-toggle';
 
@@ -33,6 +34,16 @@ export function Navbar({
 }: NavbarProps) {
   const { currentUser, logout, unreadNotifications, decrementUnread } = useAppStore();
   const [showNotifications, setShowNotifications] = useState(false);
+
+  const handleLogout = async () => {
+    try {
+      await AuthService.logout();
+    } catch (error) {
+      console.error('[Navbar] Server logout failed:', error);
+    } finally {
+      logout();
+    }
+  };
 
   const notificationsList = [
     { id: '1', title: 'Protein Target Check', msg: 'Paneer Amritsari & Dal available at dinner to reach your 148g goal.', time: '10m ago' },
@@ -157,7 +168,7 @@ export function Navbar({
               </button>
 
               <button
-                onClick={logout}
+                onClick={handleLogout}
                 title="Sign Out"
                 className="p-2 rounded-xl text-gray-400 hover:text-rose-400 hover:bg-white/5 transition-colors cursor-pointer"
               >

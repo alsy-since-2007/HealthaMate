@@ -43,7 +43,7 @@ backend/
 │
 ├── routes/                     # Flask Modular Blueprints
 │   ├── __init__.py             # Route Blueprint Registry
-│   ├── auth.py                 # POST /auth/signup, /login, /send-otp, /verify-otp
+│   ├── auth.py                 # Register, login, logout, and current-user APIs
 │   ├── detect.py               # POST /detect (Full 7-Stage AI Pipeline)
 │   ├── nutrition.py            # POST /nutrition, GET /nutrition/foods
 │   ├── menu.py                 # GET /menu/today, GET /menu
@@ -73,6 +73,7 @@ backend/
 ├── models/                     # SQLAlchemy Database Models (PostgreSQL Ready)
 │   ├── __init__.py             # SQLAlchemy instance and model exports
 │   ├── user.py                 # User (Students, Mess Staff, Admins)
+│   ├── auth_session.py         # Persisted, revocable JWT sessions
 │   ├── profile.py              # Profile, HealthCondition, Allergy, Preferences
 │   ├── menu.py                 # MonthlyMenu, MenuDay, MenuMeal, MenuMealItem
 │   ├── food_item.py            # FoodItem (Catalog & Nutritional Specifications)
@@ -112,6 +113,10 @@ source .venv/bin/activate
 pip install -r backend/requirements.txt
 ```
 
+Configure `DATABASE_URL` with the Railway PostgreSQL connection string and set
+`JWT_SECRET_KEY` to a long, unique secret. Registration is limited to
+`@iimsambalpur.ac.in`; passwords are bcrypt-hashed.
+
 ### 3. Database Initialization & Seeding
 The database auto-seeds upon initial server launch! You can also manually seed anytime:
 ```bash
@@ -137,10 +142,10 @@ python -m unittest backend.tests.test_api_endpoints
 |---|---|---|
 | `GET` | `/` | Platform directory & API documentation |
 | `GET` | `/health` | System health check (DB, AI pipelines, calibration) |
-| `POST` | `/auth/signup` | Student registration with `@iimsambalpur.ac.in` domain |
+| `POST` | `/auth/register` | Registration with institute email, roll number, and password |
 | `POST` | `/auth/login` | Student authentication returning JWT access token |
-| `POST` | `/auth/send-otp` | Dispatch OTP for Next.js OTP verification flow |
-| `POST` | `/auth/verify-otp` | Verify OTP and issue JWT access token |
+| `POST` | `/auth/logout` | Revoke the current JWT session |
+| `GET` | `/auth/me` | Return the authenticated user profile |
 | `POST` | `/detect` | **Complete 7-Stage AI Pipeline** (Detection → Menu → Seg → Depth → Vol → Nutrition → Recs) |
 | `POST` | `/nutrition` | Calculate exact macros for dish name + portion in grams |
 | `GET` | `/nutrition/foods` | Browse complete IIM Sambalpur nutritional catalog |
@@ -151,6 +156,14 @@ python -m unittest backend.tests.test_api_endpoints
 | `GET` | `/history` | Historical meal logs, daily totals, and weekly averages |
 | `POST` | `/history` | Manually log a meal with portions |
 | `GET` | `/recommendations` | Personalized recommendations based on goals & menus |
+
+### Authentication migration
+
+On startup, schema synchronization adds the `users.roll_number` column, creates
+the `auth_sessions` table, and removes the obsolete verification-code tables. Existing
+accounts remain in place; old non-bcrypt passwords cannot be used to sign in.
+An administrator must arrange a password change for any existing account before
+its owner can use the new login.
 
 ---
 

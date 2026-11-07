@@ -10,12 +10,6 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
-enum Role {
-  STUDENT
-  ADMIN
-  MESS_MANAGER
-}
-
 enum Gender {
   MALE
   FEMALE
@@ -63,13 +57,15 @@ enum DayOfWeek {
 
 model User {
   id            String    @id @default(uuid())
-  email         String    @unique // must end with @iimsambalpur.ac.in
+  email         String    @unique
+  passwordHash  String?   @map("password_hash")
   name          String?
-  role          Role      @default(STUDENT)
-  createdAt     DateTime  @default(now())
-  updatedAt     DateTime  @updatedAt
-  lastLoginAt   DateTime?
-  isActive      Boolean   @default(true)
+  rollNumber    String?   @map("roll_number")
+  role          String    @default("STUDENT")
+  createdAt     DateTime  @default(now()) @map("created_at")
+  updatedAt     DateTime  @updatedAt @map("updated_at")
+  lastLoginAt   DateTime? @map("last_login_at")
+  isActive      Boolean   @default(true) @map("is_active")
 
   profile       Profile?
   mealUploads   MealUpload[]
@@ -77,8 +73,21 @@ model User {
   consentRecords ConsentRecord[]
   auditLogs     AuditLog[]
   loginHistory  LoginHistory[]
+  authSessions  AuthSession[]
 
   @@map("users")
+}
+
+model AuthSession {
+  id        String    @id @default(uuid())
+  userId    String    @map("user_id")
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt DateTime  @default(now()) @map("created_at")
+  expiresAt DateTime  @map("expires_at")
+  revokedAt DateTime? @map("revoked_at")
+
+  @@index([userId])
+  @@map("auth_sessions")
 }
 
 model LoginHistory {
@@ -91,19 +100,6 @@ model LoginHistory {
   createdAt DateTime @default(now())
 
   @@map("login_history")
-}
-
-model OtpCode {
-  id        String   @id @default(uuid())
-  email     String
-  code      String
-  expiresAt DateTime
-  used      Boolean  @default(false)
-  attempts  Int      @default(0)
-  createdAt DateTime @default(now())
-
-  @@index([email])
-  @@map("otp_codes")
 }
 
 model Profile {
@@ -319,7 +315,7 @@ model Notification {
   user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   title     String
   content   String
-  type      String   // OTP, WEEKLY_DIGEST, HEALTH_ALERT, MENU_UPDATE
+  type      String   // WEEKLY_DIGEST, HEALTH_ALERT, MENU_UPDATE
   channel   String   @default("IN_APP") // IN_APP, EMAIL, BOTH
   isRead    Boolean  @default(false)
   createdAt DateTime @default(now())

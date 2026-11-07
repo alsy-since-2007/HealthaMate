@@ -113,7 +113,7 @@ This audit certifies that HealthMate complies with all specifications outlined i
 - [x] **Food Master Database:** Searchable food master repository with nutrition facts and ability to add new dishes.
 - [x] **Food Waste Analytics:** Tracks average waste per tray, daily waste in kg, high-waste dishes (steamed rice), zero-waste dishes (paneer), and actionable kitchen portioning recommendations.
 - [x] **System Health Dashboard:** Live status of YOLO-FoodNet, Menu Intelligence, Depth/Volume models, SQLite database, and pipeline latency metrics.
-- [x] **Immutable Security Audit Trail:** Log of all OTP logins, admin edits, and database changes.
+- [x] **Immutable Security Audit Trail:** Log of account access, admin edits, and database changes.
 
 ---
 

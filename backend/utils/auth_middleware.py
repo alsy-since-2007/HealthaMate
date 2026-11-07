@@ -1,22 +1,28 @@
 import jwt
+import uuid
 from datetime import datetime, timezone, timedelta
 from functools import wraps
 from flask import request, jsonify, current_app
 
-from models import db, User
+from models import AuthSession, db, User
 
 
 def generate_jwt_token(user_id: str, email: str, role: str = 'STUDENT') -> str:
     expiration_hours = current_app.config.get('JWT_EXPIRATION_HOURS', 72)
+    issued_at = datetime.now(timezone.utc)
+    expires_at = issued_at + timedelta(hours=expiration_hours)
+    session_id = str(uuid.uuid4())
     payload = {
         'sub': user_id,
         'email': email,
         'role': role,
-        'iat': datetime.now(timezone.utc),
-        'exp': datetime.now(timezone.utc) + timedelta(hours=expiration_hours),
+        'jti': session_id,
+        'iat': issued_at,
+        'exp': expires_at,
         'iss': 'HealthMate-IIMSambalpur',
     }
     secret = current_app.config.get('JWT_SECRET_KEY', 'healthmate_jwt_secret_token_2026')
+    db.session.add(AuthSession(id=session_id, user_id=user_id, expires_at=expires_at))
     return jwt.encode(payload, secret, algorithm='HS256')
 
 
@@ -37,6 +43,26 @@ def get_token_from_header() -> str | None:
     return request.cookies.get('healthmate_token')
 
 
+def _get_active_user(payload: dict):
+    user_id = payload.get('sub')
+    session_id = payload.get('jti')
+    if not user_id or not session_id:
+        return None
+
+    auth_session = db.session.get(AuthSession, session_id)
+    if not auth_session or auth_session.user_id != user_id or auth_session.revoked_at:
+        return None
+
+    expires_at = auth_session.expires_at
+    if expires_at.tzinfo is None:
+        expires_at = expires_at.replace(tzinfo=timezone.utc)
+    if expires_at <= datetime.now(timezone.utc):
+        return None
+
+    user = db.session.get(User, user_id)
+    return user if user and user.is_active else None
+
+
 def jwt_required(f):
     @wraps(f)
     def decorated_function(*args, **kwargs):
@@ -46,12 +72,12 @@ def jwt_required(f):
 
         try:
             payload = decode_jwt_token(token)
-            user_id = payload.get('sub')
-            user = db.session.get(User, user_id)
-            if not user or not user.is_active:
+            user = _get_active_user(payload)
+            if not user:
                 return jsonify({'success': False, 'error': 'User account inactive or not found'}), 401
             request.user = user
-            request.user_id = user_id
+            request.user_id = user.id
+            request.auth_payload = payload
         except ValueError as exc:
             return jsonify({'success': False, 'error': str(exc)}), 401
         except Exception:
@@ -71,11 +97,11 @@ def optional_jwt(f):
         if token:
             try:
                 payload = decode_jwt_token(token)
-                user_id = payload.get('sub')
-                user = db.session.get(User, user_id)
-                if user and user.is_active:
+                user = _get_active_user(payload)
+                if user:
                     request.user = user
-                    request.user_id = user_id
+                    request.user_id = user.id
+                    request.auth_payload = payload
             except Exception:
                 pass
 

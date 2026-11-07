@@ -346,7 +346,7 @@ export function AdminDashboardView() {
               Security & Audit Trail
             </h3>
             <p className="text-xs text-gray-400">
-              Immutable activity log of OTP authentications, menu edits, and database updates.
+              Immutable activity log of account access, menu edits, and database updates.
             </p>
           </div>
 

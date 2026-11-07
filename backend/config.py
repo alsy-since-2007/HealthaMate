@@ -6,7 +6,7 @@ from dotenv import load_dotenv
 BASE_DIR = Path(__file__).resolve().parent
 
 # Load .env file
-load_dotenv(BASE_DIR / ".env", override=True)
+load_dotenv(BASE_DIR / ".env")
 
 
 class Config:
@@ -33,15 +33,6 @@ class Config:
         for origin in configured_origins.split(",")
         if origin.strip()
     ]
-    FRONTEND_URL = os.getenv("NEXT_PUBLIC_APP_URL") or os.getenv("FRONTEND_URL") or "http://localhost:3000"
-    
-    # Institution Domain Constraint
-    ALLOWED_EMAIL_DOMAIN = os.getenv("ALLOWED_EMAIL_DOMAIN", "iimsambalpur.ac.in")
-    GOOGLE_CLIENT_ID = os.getenv("GOOGLE_CLIENT_ID", "")
-    GOOGLE_CLIENT_SECRET = os.getenv("GOOGLE_CLIENT_SECRET", "")
-    GOOGLE_REDIRECT_URI = os.getenv("GOOGLE_REDIRECT_URI", "http://localhost:5000/auth/google/callback")
-    NEXT_PUBLIC_GOOGLE_CLIENT_ID = os.getenv("NEXT_PUBLIC_GOOGLE_CLIENT_ID", GOOGLE_CLIENT_ID)
-    
     # File Uploads
     UPLOAD_FOLDER = BASE_DIR / "uploads"
     LOG_FOLDER = BASE_DIR / "logs"

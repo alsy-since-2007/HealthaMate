@@ -574,6 +574,6 @@ export const GamificationService = {
    ```
 
 2. **Session Persistence in Zustand (`src/lib/store.ts`):**
-   - When authenticating via `/api/auth/verify-otp` or using `switchPersona`, store the JWT token in `localStorage.setItem('healthmate_token', token)`.
-   - The `ApiClient` request interceptor automatically extracts `healthmate_token` and sets `Authorization: Bearer <token>`.
-   - When no token is present, the Flask backend's `optional_jwt` middleware gracefully falls back to the default demo user `bsdsai25alsriy@iimsambalpur.ac.in`.
+   - Register and sign in through `/auth/register` and `/auth/login`, then store the returned JWT in `localStorage`.
+   - The `ApiClient` request interceptor attaches the persisted token as a bearer token.
+   - Protected backend routes reject missing, expired, and revoked sessions.

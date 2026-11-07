@@ -89,7 +89,7 @@ Admin Console (Cohort Analytics, Food Waste Audits, System Health)
 
 ### Phase 2: Campus Pilot (Weeks 1–2)
 - Deploy Next.js frontend to campus intranet or Vercel edge.
-- Deploy Flask backend on on-premise GPU workstation (RTX 4090 / A5000) or Google Cloud Run.
+- Deploy Flask backend on an on-premise GPU workstation (RTX 4090 / A5000) or managed GPU container hosting.
 - Roll out to pilot group of 50 MBA students at IIM Sambalpur dining mess.
 - Collect 1,000 real tray capture pairs (pre-meal and post-meal waste).
 

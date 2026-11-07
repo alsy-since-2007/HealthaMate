@@ -4,6 +4,7 @@ db = SQLAlchemy()
 
 # Import models to ensure they are registered with SQLAlchemy
 from models.user import User
+from models.auth_session import AuthSession
 from models.profile import Profile, HealthCondition, Allergy, FoodPreference, FavoriteFood
 from models.food_item import FoodItem
 from models.nutrition import NutritionData
@@ -26,6 +27,7 @@ from models.intelligence_models import (
 __all__ = [
     "db",
     "User",
+    "AuthSession",
     "Profile",
     "HealthCondition",
     "Allergy",

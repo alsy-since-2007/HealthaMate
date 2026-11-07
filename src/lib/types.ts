@@ -60,6 +60,7 @@ export interface User {
   id: string;
   email: string;
   name: string;
+  rollNumber?: string | null;
   role: Role;
   createdAt: string;
   lastLoginAt?: string;

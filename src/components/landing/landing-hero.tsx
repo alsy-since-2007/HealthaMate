@@ -48,7 +48,7 @@ export function LandingHero() {
                 onClick={() => setViewStage('login')}
                 className="group w-full sm:w-auto inline-flex items-center justify-center gap-2 px-5 py-3.5 rounded-2xl bg-[var(--primary)] text-white text-sm font-semibold shadow-[0_14px_30px_rgba(59,130,246,0.28)] transition-all hover:translate-y-[-1px]"
               >
-                Continue with Google
+                Sign In
                 <ArrowRight className="w-4 h-4 transition-transform group-hover:translate-x-0.5" />
               </button>
               <button

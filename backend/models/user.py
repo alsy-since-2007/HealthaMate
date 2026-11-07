@@ -1,6 +1,8 @@
 import uuid
 from datetime import datetime, timezone
-from werkzeug.security import generate_password_hash, check_password_hash
+
+import bcrypt
+
 from models import db
 
 
@@ -13,6 +15,7 @@ class User(db.Model):
     email = db.Column(db.String(120), unique=True, nullable=False, index=True)
     name = db.Column(db.String(100), nullable=True)
     password_hash = db.Column(db.String(255), nullable=True)
+    roll_number = db.Column(db.String(50), nullable=True)
     role = db.Column(db.String(20), default="STUDENT")  # STUDENT, ADMIN, MESS_MANAGER
     is_active = db.Column(db.Boolean, default=True)
     created_at = db.Column(db.DateTime, default=lambda: datetime.now(timezone.utc))
@@ -31,13 +34,19 @@ class User(db.Model):
     def set_password(self, password: str) -> None:
         """Hash and set user password."""
         if password:
-            self.password_hash = generate_password_hash(password)
+            password_bytes = password.encode("utf-8")
+            if len(password_bytes) > 72:
+                raise ValueError("Password must be no more than 72 UTF-8 bytes.")
+            self.password_hash = bcrypt.hashpw(password_bytes, bcrypt.gensalt()).decode("ascii")
             
     def check_password(self, password: str) -> bool:
         """Check password hash validity."""
-        if not self.password_hash:
+        if not self.password_hash or len(password.encode("utf-8")) > 72:
             return False
-        return check_password_hash(self.password_hash, password)
+        try:
+            return bcrypt.checkpw(password.encode("utf-8"), self.password_hash.encode("ascii"))
+        except (ValueError, TypeError):
+            return False
         
     def to_dict(self, include_profile: bool = True) -> dict:
         """Serialize user object to dictionary."""
@@ -45,6 +54,7 @@ class User(db.Model):
             "id": self.id,
             "email": self.email,
             "name": self.name,
+            "rollNumber": self.roll_number,
             "role": self.role,
             "isActive": self.is_active,
             "createdAt": self.created_at.isoformat() if self.created_at else None,

@@ -82,7 +82,7 @@ export function PrivacyPolicyView() {
             </p>
             <div className="space-y-2 pl-3 border-l-2 border-emerald-500/40">
               <p>
-                <strong>Authorized Access:</strong> Use is strictly limited to active students and staff holding valid <code className="text-emerald-400">@iimsambalpur.ac.in</code> domains. Sharing Google sessions or credentials is a violation of institute IT policy.
+                <strong>Authorized Access:</strong> Use is strictly limited to active students and staff holding valid <code className="text-emerald-400">@iimsambalpur.ac.in</code> domains. Sharing account passwords is a violation of institute IT policy.
               </p>
               <p>
                 <strong>Nutritional Estimates:</strong> Caloric, macronutrient, and micronutrient calculations are generated based on standardized mess recipes and calibrated food density constants. While engineered to clinical precision, they are intended for guidance and lifestyle optimization, not direct medical prescriptions.
@@ -136,7 +136,7 @@ export function PrivacyPolicyView() {
                 <strong>Personalization Cookies:</strong> Stores your active theme preference (Dark/Light) and device simulation mode (Desktop/Mobile) in local browser storage.
               </p>
               <p>
-                <strong>No Third-Party Ad Trackers:</strong> No marketing pixels (Meta, Google Ads, TikTok) are installed on this platform.
+                <strong>No Third-Party Ad Trackers:</strong> No marketing pixels or third-party ad trackers are installed on this platform.
               </p>
             </div>
           </div>

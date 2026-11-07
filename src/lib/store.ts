@@ -1,13 +1,11 @@
 import { create } from 'zustand';
 import { User, Profile, MealUploadRecord, DetectedFoodPrediction, ConsentPreferences } from './types';
 
-export type ViewStage = 'landing' | 'login' | 'onboarding' | 'app';
+export type ViewStage = 'landing' | 'login' | 'signup' | 'onboarding' | 'app';
 
 const STORAGE_KEYS = {
   token: 'healthmate_token',
   user: 'healthmate_user',
-  authEmail: 'healthmate_auth_email',
-  otpPreview: 'healthmate_otp_preview',
   viewStage: 'healthmate_view_stage',
 };
 
@@ -45,16 +43,12 @@ const getPersistedViewStage = (): ViewStage => {
   const savedStage = localStorage.getItem(STORAGE_KEYS.viewStage);
   if (!savedStage || savedStage === 'undefined') return 'landing';
   const parsed = JSON.parse(savedStage) as ViewStage;
-  return parsed && ['landing', 'login', 'onboarding', 'app'].includes(parsed) ? parsed : 'landing';
+  return parsed && ['landing', 'login', 'signup', 'onboarding', 'app'].includes(parsed) ? parsed : 'landing';
 };
 
 interface AppState {
   viewStage: ViewStage;
   setViewStage: (stage: ViewStage) => void;
-  authEmail: string;
-  setAuthEmail: (email: string) => void;
-  activeOtpPreview: string | null;
-  setActiveOtpPreview: (code: string | null) => void;
   currentUser: User | null;
   sessionToken: string | null;
   isAuthenticated: boolean;
@@ -97,26 +91,6 @@ export const useAppStore = create<AppState>((set) => ({
     set({ viewStage });
   },
 
-  authEmail: '',
-  setAuthEmail: (authEmail) => {
-    if (typeof window !== 'undefined') {
-      localStorage.setItem(STORAGE_KEYS.authEmail, JSON.stringify(authEmail));
-    }
-    set({ authEmail });
-  },
-
-  activeOtpPreview: null,
-  setActiveOtpPreview: (activeOtpPreview) => {
-    if (typeof window !== 'undefined') {
-      if (activeOtpPreview) {
-        localStorage.setItem(STORAGE_KEYS.otpPreview, JSON.stringify(activeOtpPreview));
-      } else {
-        localStorage.removeItem(STORAGE_KEYS.otpPreview);
-      }
-    }
-    set({ activeOtpPreview });
-  },
-
   currentUser: null,
   sessionToken: null,
   isAuthenticated: false,
@@ -133,12 +107,13 @@ export const useAppStore = create<AppState>((set) => ({
       } else {
         localStorage.removeItem(STORAGE_KEYS.user);
       }
+      localStorage.setItem(STORAGE_KEYS.viewStage, JSON.stringify(user ? 'app' : 'landing'));
     }
     set({
       currentUser: user,
       sessionToken: nextToken,
-      isAuthenticated: !!user,
-      viewStage: user ? 'app' : 'landing'
+      isAuthenticated: !!user && !!nextToken,
+      viewStage: user && nextToken ? 'app' : 'landing'
     });
   },
 
@@ -151,15 +126,12 @@ export const useAppStore = create<AppState>((set) => ({
     if (typeof window !== 'undefined') {
       localStorage.removeItem(STORAGE_KEYS.token);
       localStorage.removeItem(STORAGE_KEYS.user);
-      localStorage.removeItem(STORAGE_KEYS.authEmail);
-      localStorage.removeItem(STORAGE_KEYS.otpPreview);
       localStorage.removeItem(STORAGE_KEYS.viewStage);
     }
     set({
       currentUser: null,
       sessionToken: null,
       isAuthenticated: false,
-      activeOtpPreview: null,
       viewStage: 'landing'
     });
   },
@@ -169,14 +141,16 @@ export const useAppStore = create<AppState>((set) => ({
 
     const persistedUser = readStorageItem<User | null>(STORAGE_KEYS.user, null);
     const persistedToken = readPlainString(STORAGE_KEYS.token, null);
-    const persistedEmail = readStorageItem<string>(STORAGE_KEYS.authEmail, '');
-    const persistedOtpPreview = readStorageItem<string | null>(STORAGE_KEYS.otpPreview, null);
-    const persistedStage = getPersistedViewStage();
+    const savedStage = getPersistedViewStage();
+    const hasPersistedSession = !!persistedUser && !!persistedToken;
+    const persistedStage = hasPersistedSession
+      ? 'app'
+      : savedStage === 'login' || savedStage === 'signup'
+        ? savedStage
+        : 'landing';
 
     set({
       viewStage: persistedStage,
-      authEmail: persistedEmail,
-      activeOtpPreview: persistedOtpPreview,
       currentUser: persistedUser,
       sessionToken: persistedToken,
       isAuthenticated: !!persistedToken && !!persistedUser,

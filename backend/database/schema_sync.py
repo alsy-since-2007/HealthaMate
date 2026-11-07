@@ -118,6 +118,10 @@ def sync_database_schema(app: Flask, force_recreate: bool = False) -> Dict[str, 
     with app.app_context():
         engine = db.engine
         metadata = db.metadata
+
+        with engine.begin() as conn:
+            conn.execute(text("DROP TABLE IF EXISTS otp_requests"))
+            conn.execute(text("DROP TABLE IF EXISTS otp_codes"))
         
         # Check dev recreation flag
         auto_recreate = force_recreate or app.config.get("AUTO_RECREATE_DB_DEV", False)

@@ -47,7 +47,7 @@ This audit catalogs all mock data locations, categorizes replacement requirement
 | **Hydration Tracker Widget** (`HydrationTracker`) | Zustand `hydrationLoggedMl = 2300`<br>Local state increment | `GET /analytics/hydration`<br>`POST /analytics/hydration` | Local State | **YES** | **LOW** |
 | **Admin Mess Dashboard** (`AdminDashboardView`) | `INITIAL_FOOD_DATABASE`<br>`/api/admin/stats`<br>`/api/admin/audit-logs` | `GET /menu`<br>`GET /history?days=30`<br>`GET /health` | Active Mock | **YES** | **MEDIUM** |
 | **Formal Reports Export** (`ReportGenerator`) | Static tables (2242 kcal, 141g P)<br>Static strings | `GET /history`<br>`GET /analytics/health-score`<br>`GET /profile` | Static Text | **YES** | **LOW** |
-| **Authentication Flow** (`LoginView`, `OtpVerifyView`) | `src/lib/auth.ts`<br>`/api/auth/send-otp`<br>`/api/auth/verify-otp` | `POST /auth/send-otp`<br>`POST /auth/verify-otp`<br>`GET /auth/me` | Ephemeral Memory | **YES** | **MEDIUM** |
+| **Authentication Flow** (`LoginView`, `SignUpView`) | `src/services/auth.service.ts` | `POST /auth/register`<br>`POST /auth/login`<br>`POST /auth/logout`<br>`GET /auth/me` | PostgreSQL + bcrypt + JWT | Implemented | **LOW** |
 | **Persona Switcher** (`PersonaSwitcher`) | `PERSONA_DATA_MAP` (`seed-data.ts`) | `POST /auth/switch-demo-persona` or `GET /profile` with User ID | Evaluator Demo | **YES** | **LOW** |
 
 ---

@@ -7,6 +7,7 @@ import { SplashScreen } from '@/components/splash-screen';
 import { CookieBanner } from '@/components/cookie-banner';
 import { LandingPage } from '@/components/landing/landing-page';
 import { LoginView } from '@/components/auth/login-view';
+import { SignUpView } from '@/components/auth/signup-view';
 import { Navbar } from '@/components/navbar';
 import { Sidebar } from '@/components/sidebar';
 import { MobileNav } from '@/components/mobile-nav';
@@ -20,11 +21,12 @@ import { AdminDashboardView } from '@/components/admin/admin-dashboard-view';
 import { PrivacyPolicyView } from '@/components/legal/privacy-policy-view';
 import { TrayScannerModal } from '@/components/tray-uploader/tray-scanner-modal';
 import { TraySpecModal } from '@/components/tray-uploader/tray-spec-modal';
-import { AuthModal } from '@/components/auth/auth-modal';
 import { OnboardingWizard } from '@/components/onboarding/onboarding-wizard';
 import { MealUploadRecord } from '@/lib/types';
 import { HistoryService } from '@/services/history.service';
 import { Wifi, Battery, Signal, Smartphone } from 'lucide-react';
+import { AuthService } from '@/services/auth.service';
+import { isAxiosError } from 'axios';
 
 export default function HealthMateApp() {
   const { viewStage, setViewStage, viewMode, setViewMode, currentUser, hydrate, setCurrentUser } = useAppStore();
@@ -32,54 +34,35 @@ export default function HealthMateApp() {
 
   React.useEffect(() => {
     hydrate();
+    const token = window.localStorage.getItem('healthmate_token');
+    if (!token) return;
 
-    const params = new URLSearchParams(window.location.search);
-    const tokenParam = params.get('token');
-    const authSource = params.get('auth');
-    const authError = params.get('auth_error');
-
-    if (authError && typeof window !== 'undefined') {
-      const message = decodeURIComponent(authError);
-      window.localStorage.setItem('healthmate_auth_error', message);
-    }
-
-    if (tokenParam && authSource === 'google') {
-      const backendUrl = (process.env.NEXT_PUBLIC_API_URL || '').replace(/\/+$/, '');
-      const clearAuthParams = () => {
-        const url = new URL(window.location.href);
-        url.searchParams.delete('token');
-        url.searchParams.delete('auth');
-        url.searchParams.delete('auth_error');
-        window.history.replaceState({}, '', url.toString());
-      };
-
-      if (!backendUrl) {
+    let active = true;
+    AuthService.getCurrentUser()
+      .then((response) => {
+        if (!active) return;
+        const user = response.data?.user;
+        if (response.success && user) {
+          setCurrentUser(user, token);
+        } else {
+          setCurrentUser(null);
+        }
+      })
+      .catch((error: unknown) => {
+        if (!active) return;
+        if (isAxiosError(error) && error.response?.status === 401) {
+          setCurrentUser(null);
+          return;
+        }
+        console.error('[HealthMate] Session validation failed:', error);
         setCurrentUser(null);
-        setViewStage('login');
-        window.localStorage.setItem('healthmate_auth_error', 'Unable to complete sign-in because the backend URL is not configured.');
-        clearAuthParams();
-      } else {
-        fetch(`${backendUrl}/auth/me`, {
-          headers: {
-            Authorization: `Bearer ${tokenParam}`
-          }
-        })
-          .then((response) => response.json())
-          .then((data) => {
-            if (data?.success && data?.data?.user) {
-              setCurrentUser(data.data.user, tokenParam);
-              setViewStage('app');
-            }
-          })
-          .catch(() => {
-            setCurrentUser(null, tokenParam);
-          })
-          .finally(clearAuthParams);
-      }
-    }
-  }, [hydrate, setCurrentUser, setViewStage]);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [hydrate, setCurrentUser]);
   const [isScanModalOpen, setIsScanModalOpen] = useState(false);
-  const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
   const [isSpecsModalOpen, setIsSpecsModalOpen] = useState(false);
   const [mealHistory, setMealHistory] = useState<MealUploadRecord[]>([]);
 
@@ -123,6 +106,10 @@ export default function HealthMateApp() {
   // 2. STAGE: DEDICATED SIGN IN
   if (viewStage === 'login') {
     return <LoginView />;
+  }
+
+  if (viewStage === 'signup') {
+    return <SignUpView />;
   }
 
   // 3. STAGE: ONBOARDING WIZARD
@@ -192,11 +179,6 @@ export default function HealthMateApp() {
         onClose={() => setIsSpecsModalOpen(false)}
       />
 
-      <AuthModal
-        isOpen={isAuthModalOpen}
-        onClose={() => setIsAuthModalOpen(false)}
-      />
-
       {/* 2. Cookie & Privacy Consent Banner */}
       <CookieBanner />
 
@@ -205,7 +187,7 @@ export default function HealthMateApp() {
         <div className="flex flex-col min-h-screen">
           <Navbar
             onScanClick={() => setIsScanModalOpen(true)}
-            onAuthClick={() => setIsAuthModalOpen(true)}
+            onAuthClick={() => setViewStage('login')}
             activeTab={activeTab}
             setActiveTab={setActiveTab}
           />

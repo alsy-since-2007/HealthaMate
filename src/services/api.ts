@@ -1,6 +1,6 @@
 import axios, { AxiosInstance, AxiosRequestConfig, AxiosResponse } from 'axios';
 
-const BACKEND_BASE_URL = process.env.NEXT_PUBLIC_API_URL || '';
+const BACKEND_BASE_URL = process.env.NEXT_PUBLIC_API_URL || process.env.NEXT_PUBLIC_BACKEND_URL || '';
 
 class ApiClient {
   private client: AxiosInstance;

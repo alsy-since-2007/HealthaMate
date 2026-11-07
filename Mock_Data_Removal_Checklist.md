@@ -183,8 +183,6 @@ Once the frontend components point directly to `http://localhost:5000` via `src/
 - [ ] `src/app/api/analytics/route.ts`
 - [ ] `src/app/api/admin/stats/route.ts`
 - [ ] `src/app/api/admin/audit-logs/route.ts`
-- [ ] `src/app/api/auth/send-otp/route.ts`
-- [ ] `src/app/api/auth/verify-otp/route.ts`
 - [ ] `src/app/api/auth/me/route.ts`
 - [ ] `src/app/api/foods/route.ts`
 - [ ] `src/app/api/consent/route.ts`

@@ -1,7 +1,7 @@
 import unittest
 import json
 from app import create_app
-from models import db, User
+from models import AuthSession, db, User
 
 
 class HealthMateAPITestCase(unittest.TestCase):
@@ -11,6 +11,21 @@ class HealthMateAPITestCase(unittest.TestCase):
     def setUpClass(cls):
         cls.app = create_app("testing")
         cls.client = cls.app.test_client()
+        with cls.app.app_context():
+            user = User.query.filter_by(email="test.api@iimsambalpur.ac.in").first()
+            if user:
+                AuthSession.query.filter_by(user_id=user.id).delete()
+                db.session.delete(user)
+                db.session.commit()
+
+    @classmethod
+    def tearDownClass(cls):
+        with cls.app.app_context():
+            user = User.query.filter_by(email="test.api@iimsambalpur.ac.in").first()
+            if user:
+                AuthSession.query.filter_by(user_id=user.id).delete()
+                db.session.delete(user)
+                db.session.commit()
 
     def test_01_root_endpoint(self):
         """GET / should return platform metadata and route catalog."""
@@ -30,32 +45,37 @@ class HealthMateAPITestCase(unittest.TestCase):
         self.assertEqual(data["aiPipelines"]["foodDetector"], "YOLO-Detection-Engine")
 
     def test_03_auth_login(self):
-        """POST /auth/login should authenticate default student persona and return JWT."""
+        """Register and sign in an institute student to obtain a JWT."""
         payload = {
-            "email": "bsdsai25alsriy@iimsambalpur.ac.in",
-            "password": "IIMSambalpur@2026",
+            "email": "test.api@iimsambalpur.ac.in",
+            "name": "Test API User",
+            "rollNumber": "TEST-API-001",
+            "password": "TestPassword2026",
         }
-        res = self.client.post("/auth/login", json=payload)
-        self.assertEqual(res.status_code, 200)
-        data = res.get_json()
-        self.assertTrue(data["success"])
-        self.assertIn("token", data["data"])
-        self.__class__.auth_token = data["data"]["token"]
+        registration = self.client.post("/auth/register", json=payload)
+        self.assertEqual(registration.status_code, 201)
+        registered_data = registration.get_json()
+        self.assertTrue(registered_data["success"])
+        self.assertIn("token", registered_data["data"])
 
-    def test_04_auth_signup(self):
-        """POST /auth/signup should create a new student account with IIM Sambalpur domain."""
-        import time
-        payload = {
-            "email": f"test.student.{int(time.time())}@iimsambalpur.ac.in",
-            "password": "TestPassword@2026",
-            "name": "Test Student",
-            "goalType": "MUSCLE_GAIN",
-        }
-        res = self.client.post("/auth/signup", json=payload)
-        self.assertEqual(res.status_code, 201)
-        data = res.get_json()
-        self.assertTrue(data["success"])
-        self.assertIn("token", data["data"])
+        login = self.client.post("/auth/login", json={
+            "email": payload["email"],
+            "password": payload["password"],
+        })
+        self.assertEqual(login.status_code, 200)
+        login_data = login.get_json()
+        self.assertTrue(login_data["success"])
+        self.__class__.auth_token = login_data["data"]["token"]
+
+    def test_04_auth_rejects_duplicate_registration(self):
+        """Registration rejects an email that already has an account."""
+        res = self.client.post("/auth/register", json={
+            "email": "test.api@iimsambalpur.ac.in",
+            "name": "Test API User",
+            "rollNumber": "TEST-API-001",
+            "password": "TestPassword2026",
+        })
+        self.assertEqual(res.status_code, 409)
 
     def test_05_detect_pipeline(self):
         """POST /detect should run the 7-stage AI nutrition intelligence pipeline."""
@@ -313,4 +333,3 @@ class HealthMateAPITestCase(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
-
