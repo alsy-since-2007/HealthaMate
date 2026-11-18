@@ -105,7 +105,8 @@ app = create_app()
 if __name__ == "__main__":
     port = int(os.getenv("PORT", 5000))
     host = os.getenv("HOST", "0.0.0.0")
-    debug = os.getenv("FLASK_DEBUG", "1").lower() in ("1", "true", "yes")
+    default_debug = "0" if os.getenv("FLASK_ENV") == "production" else "1"
+    debug = os.getenv("FLASK_DEBUG", default_debug).lower() in ("1", "true", "yes")
     print(f"\n=======================================================")
     print(f"  HealthMate AI Nutrition Intelligence Backend")
     print(f"  Serving IIM Sambalpur Campus Cafeteria & Mess Ecosystem")

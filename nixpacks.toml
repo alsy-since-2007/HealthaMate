@@ -11,3 +11,4 @@ cmds = ["python -m pip install -r backend/requirements.txt"]
 
 [start]
 cmd = "python backend/app.py"
+
