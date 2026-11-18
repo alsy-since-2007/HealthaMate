@@ -34,6 +34,12 @@ export default function HealthMateApp() {
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
 
   React.useEffect(() => {
+    if (currentUser) {
+      setActiveTab(currentUser.role === 'ADMIN' ? 'admin' : 'dashboard');
+    }
+  }, [currentUser?.id, currentUser?.role]);
+
+  React.useEffect(() => {
     if (!successMessage) return;
     const timeout = window.setTimeout(() => setSuccessMessage(null), 4000);
     return () => window.clearTimeout(timeout);
@@ -50,9 +56,13 @@ export default function HealthMateApp() {
         if (!active) return;
         const user = response.data?.user;
         if (response.success && user) {
-          setCurrentUser(user, token);
+          const cachedUser = useAppStore.getState().currentUser;
+          const restoredUser = !user.profile && cachedUser?.id === user.id
+            ? { ...user, profile: cachedUser.profile }
+            : user;
+          setCurrentUser(restoredUser, token);
         } else {
-          setCurrentUser(null);
+          console.error('[HealthMate] Session validation returned no authenticated user; preserving the local session.');
         }
       })
       .catch((error: unknown) => {
@@ -62,7 +72,6 @@ export default function HealthMateApp() {
           return;
         }
         console.error('[HealthMate] Session validation failed:', error);
-        setCurrentUser(null);
       });
 
     return () => {
@@ -99,9 +108,10 @@ export default function HealthMateApp() {
     refreshMeals();
   };
 
-  const handleOnboardingComplete = () => {
-    setActiveTab('dashboard');
+  const handleOnboardingComplete = (updatedUser: NonNullable<typeof currentUser>, sessionToken: string) => {
+    setCurrentUser(updatedUser, sessionToken);
     setViewStage('app');
+    setActiveTab('dashboard');
     setSuccessMessage('Profile completed successfully.');
   };
 

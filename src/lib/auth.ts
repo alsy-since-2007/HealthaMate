@@ -9,7 +9,9 @@ export function validateIIMSEmail(email: string): boolean {
 
 export function getAuthErrorMessage(error: unknown): string {
   if (isAxiosError<AuthResponse>(error)) {
-    return error.response?.data?.error || 'Unable to reach the authentication service. Please try again.';
+    return error.response?.data?.error
+      || error.response?.data?.message
+      || 'Unable to reach the authentication service. Please try again.';
   }
   return error instanceof Error ? error.message : 'Authentication failed. Please try again.';
 }

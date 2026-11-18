@@ -25,8 +25,8 @@ export function LoginView() {
     setIsLoading(true);
     try {
       const response = await AuthService.login({ email: email.trim().toLowerCase(), password });
-      const token = response.data?.token;
-      const user = response.data?.user;
+      const token = response.data?.token || response.token || response.sessionToken;
+      const user = response.data?.user || response.user;
       if (!response.success || !token || !user) {
         setError(response.error || 'Unable to sign in. Please check your credentials.');
         return;

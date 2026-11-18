@@ -127,7 +127,7 @@ python -m backend.database.seed_data
 ```bash
 python backend/app.py
 ```
-The server will start on `http://localhost:5000` with CORS enabled for `http://localhost:3000`.
+The server will start on `http://localhost:5000` with CORS enabled for `http://localhost:3000` and `https://healthmate-alsy2.vercel.app`.
 
 ### 5. Running the Automated Test Suite
 ```bash

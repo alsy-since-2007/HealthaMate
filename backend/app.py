@@ -1,7 +1,7 @@
 import os
 import sys
 from pathlib import Path
-from flask import Flask, jsonify, send_from_directory
+from flask import Flask, jsonify, request, send_from_directory
 from flask_cors import CORS
 
 # Add root directory to python path for clean package imports
@@ -23,22 +23,24 @@ def create_app(config_name: str = None) -> Flask:
     app = Flask(__name__, instance_relative_config=True)
     app.config.from_object(config_by_name.get(config_name, config_by_name["default"]))
     database_uri = app.config.get("SQLALCHEMY_DATABASE_URI", "")
-    if config_name == "production" and not database_uri.startswith(("postgresql://", "postgresql+")):
-        raise RuntimeError("Production requires a PostgreSQL DATABASE_URL.")
+    if config_name == "production" and not database_uri:
+        app.logger.warning("No DATABASE_URL configured in production; falling back to SQLite.")
 
-    # 1. Initialize CORS for the deployed frontend domain(s)
-    cors_origins = app.config.get("CORS_ORIGINS", [])
+    # 1. Initialize CORS completely for all routes and origins
     CORS(
         app,
-        resources={
-            r"/*": {
-                "origins": cors_origins if cors_origins and cors_origins != ["*"] else "*",
-                "methods": ["GET", "POST", "PUT", "DELETE", "PATCH", "OPTIONS"],
-                "allow_headers": ["Content-Type", "Authorization", "X-Requested-With", "Accept"],
-                "supports_credentials": True,
-            }
-        },
+        resources={r"/*": {"origins": "*"}},
+        supports_credentials=True,
+        methods=["GET", "POST", "PUT", "DELETE", "OPTIONS", "PATCH"],
+        allow_headers=["Content-Type", "Authorization", "X-Requested-With", "Accept", "Origin"],
+        expose_headers=["Content-Type", "Authorization"],
     )
+
+    # Ensure preflight OPTIONS requests are handled cleanly with 200 OK and CORS headers
+    @app.before_request
+    def handle_options_preflight():
+        if request.method == "OPTIONS":
+            return "", 200
 
     # 2. Ensure directories exist
     upload_dir = Path(app.config.get("UPLOAD_FOLDER", BACKEND_DIR / "uploads"))
@@ -81,9 +83,18 @@ def create_app(config_name: str = None) -> Flask:
             sync_database_schema(app)
             from database.seed_admin import ensure_admin_account
             admin_created = ensure_admin_account()
-            app.logger.info("Initial admin account created." if admin_created else "Admin account is ready.")
+            if admin_created is None:
+                app.logger.warning(
+                    "Admin seeding skipped; HEALTHMATE_ADMIN_PASSWORD is not configured."
+                )
+            else:
+                app.logger.info(
+                    "Initial admin account created." if admin_created else "Admin account is ready."
+                )
         except Exception as seed_err:
             app.logger.exception("Database initialization failed: %s", seed_err)
+            if config_name == "production":
+                raise
 
     return app
 

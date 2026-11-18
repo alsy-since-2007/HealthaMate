@@ -28,8 +28,10 @@ def _issue_session(user):
     return token
 
 
-@auth_bp.route("/register", methods=["POST"])
+@auth_bp.route("/register", methods=["POST", "OPTIONS"])
 def register():
+    if request.method == "OPTIONS":
+        return "", 200
     payload = request.get_json(silent=True) or {}
     email = _validated_email(payload.get("email"))
     name = payload.get("name")
@@ -80,8 +82,10 @@ def register():
     )
 
 
-@auth_bp.route("/login", methods=["POST"])
+@auth_bp.route("/login", methods=["POST", "OPTIONS"])
 def login():
+    if request.method == "OPTIONS":
+        return "", 200
     payload = request.get_json(silent=True) or {}
     email = _validated_email(payload.get("email"))
     password = payload.get("password")
@@ -109,9 +113,11 @@ def login():
     )
 
 
-@auth_bp.route("/logout", methods=["POST"])
+@auth_bp.route("/logout", methods=["POST", "OPTIONS"])
 @jwt_required
 def logout():
+    if request.method == "OPTIONS":
+        return "", 200
     session_id = request.auth_payload.get("jti")
     auth_session = db.session.get(AuthSession, session_id)
     if auth_session and not auth_session.revoked_at:
@@ -120,7 +126,9 @@ def logout():
     return api_response(message="Signed out successfully.")
 
 
-@auth_bp.route("/me", methods=["GET"])
+@auth_bp.route("/me", methods=["GET", "OPTIONS"])
 @jwt_required
 def get_current_user():
+    if request.method == "OPTIONS":
+        return "", 200
     return api_response(data={"user": request.user.to_dict()})

@@ -66,6 +66,8 @@ def _get_active_user(payload: dict):
 def jwt_required(f):
     @wraps(f)
     def decorated_function(*args, **kwargs):
+        if request.method == "OPTIONS":
+            return f(*args, **kwargs)
         token = get_token_from_header()
         if not token:
             return jsonify({'success': False, 'error': 'Authorization token required'}), 401

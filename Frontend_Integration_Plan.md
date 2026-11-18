@@ -146,7 +146,7 @@ src/services/
 ```typescript
 import axios, { AxiosInstance, AxiosRequestConfig, AxiosResponse } from 'axios';
 
-const BACKEND_BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000';
+const BACKEND_BASE_URL = process.env.NEXT_PUBLIC_API_URL;
 
 export class ApiClient {
   private instance: AxiosInstance;

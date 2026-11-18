@@ -44,8 +44,8 @@ export function SignUpView() {
         email: email.trim().toLowerCase(),
         password,
       });
-      const token = response.data?.token;
-      const user = response.data?.user;
+      const token = response.data?.token || response.token || response.sessionToken;
+      const user = response.data?.user || response.user;
       if (!response.success || !token || !user) {
         setError(response.error || 'Unable to create your account.');
         return;

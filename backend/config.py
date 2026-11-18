@@ -28,11 +28,14 @@ class Config:
 
     # CORS Configuration
     configured_origins = os.getenv("CORS_ORIGINS", "")
-    CORS_ORIGINS = [
-        origin.strip()
-        for origin in configured_origins.split(",")
-        if origin.strip()
-    ]
+    CORS_ORIGINS = list(dict.fromkeys(
+        [
+            origin.strip()
+            for origin in configured_origins.split(",")
+            if origin.strip()
+        ]
+        + ["https://healthmate-alsy2.vercel.app"]
+    ))
     # File Uploads
     UPLOAD_FOLDER = BASE_DIR / "uploads"
     LOG_FOLDER = BASE_DIR / "logs"

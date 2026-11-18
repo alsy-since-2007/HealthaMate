@@ -3,6 +3,8 @@ import importlib.util
 from pathlib import Path
 
 from flask import Flask
+from config import Config
+from database.seed_admin import ADMIN_EMAIL, LEGACY_ADMIN_EMAIL, ensure_admin_account
 from models import AuthSession, User, db
 from routes.analytics import analytics_bp
 from routes.recommendations import recommendations_bp
@@ -52,13 +54,17 @@ class PasswordAuthenticationTestCase(unittest.TestCase):
                 db.session.delete(user)
                 db.session.commit()
 
+    def test_deployed_frontend_origin_is_allowed_by_cors_config(self):
+        self.assertIn("https://healthmate-alsy2.vercel.app", Config.CORS_ORIGINS)
+
     def tearDown(self):
         with self.app.app_context():
-            user = User.query.filter_by(email=self.email).first()
-            if user:
-                AuthSession.query.filter_by(user_id=user.id).delete()
-                db.session.delete(user)
-                db.session.commit()
+            for email in (self.email, ADMIN_EMAIL):
+                user = User.query.filter_by(email=email).first()
+                if user:
+                    AuthSession.query.filter_by(user_id=user.id).delete()
+                    db.session.delete(user)
+                    db.session.commit()
 
     def test_domain_and_password_validation(self):
         wrong_domain = self.client.post("/auth/register", json={
@@ -139,7 +145,10 @@ class PasswordAuthenticationTestCase(unittest.TestCase):
             "password": "secure-password-2026",
         })
         self.assertEqual(login.status_code, 200)
-        token = login.get_json()["data"]["token"]
+        login_data = login.get_json()["data"]
+        self.assertTrue(login_data["token"])
+        self.assertEqual(login_data["user"]["role"], "STUDENT")
+        token = login_data["token"]
         headers = {"Authorization": f"Bearer {token}"}
 
         current_user = self.client.get("/auth/me", headers=headers)
@@ -149,6 +158,43 @@ class PasswordAuthenticationTestCase(unittest.TestCase):
         logout = self.client.post("/auth/logout", headers=headers)
         self.assertEqual(logout.status_code, 200)
         self.assertEqual(self.client.get("/auth/me", headers=headers).status_code, 401)
+
+    def test_seeded_admin_password_is_hashed_and_login_issues_jwt(self):
+        test_password = "test-admin-password"
+        with self.app.app_context():
+            legacy_admin = User(
+                email=LEGACY_ADMIN_EMAIL,
+                name="Legacy administrator",
+                role="STUDENT",
+                is_active=True,
+            )
+            legacy_admin.set_password("old-test-password")
+            db.session.add(legacy_admin)
+            db.session.commit()
+
+            ensure_admin_account(test_password)
+            admin = User.query.filter_by(email=ADMIN_EMAIL).one()
+            self.assertEqual(admin.role, "ADMIN")
+            self.assertEqual(admin.id, legacy_admin.id)
+            self.assertEqual(User.query.filter_by(email=LEGACY_ADMIN_EMAIL).count(), 0)
+            self.assertNotEqual(admin.password_hash, test_password)
+            self.assertTrue(admin.password_hash.startswith("$2"))
+            self.assertTrue(admin.check_password(test_password))
+
+            response = self.client.post("/auth/login", json={
+                "email": ADMIN_EMAIL,
+                "password": test_password,
+            })
+            self.assertEqual(response.status_code, 200)
+            response_data = response.get_json()["data"]
+            self.assertTrue(response_data["token"])
+            self.assertEqual(response_data["user"]["role"], "ADMIN")
+            current_user = self.client.get(
+                "/auth/me",
+                headers={"Authorization": f"Bearer {response_data['token']}"},
+            )
+            self.assertEqual(current_user.status_code, 200)
+            self.assertEqual(current_user.get_json()["data"]["user"]["role"], "ADMIN")
 
     def test_duplicate_account_and_invalid_password(self):
         registration = self.client.post("/auth/register", json={

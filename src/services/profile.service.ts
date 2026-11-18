@@ -21,7 +21,7 @@ export interface UpdateProfilePayload {
 
 export interface ProfileResponse {
   success: boolean;
-  user: User;
+  user?: User;
   profile: Profile;
   message?: string;
 }

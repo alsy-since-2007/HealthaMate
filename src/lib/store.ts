@@ -108,38 +108,52 @@ export const useAppStore = create<AppState>((set) => ({
   currentUser: null,
   sessionToken: null,
   isAuthenticated: false,
-  setCurrentUser: (user, token, stage) => {
-    const nextToken = token || null;
-    const nextStage = user ? stage || getAuthenticatedViewStage(user) : 'landing';
-    if (typeof window !== 'undefined') {
-      if (nextToken) {
-        localStorage.setItem(STORAGE_KEYS.token, nextToken);
-      } else {
-        localStorage.removeItem(STORAGE_KEYS.token);
-      }
-      if (user) {
-        localStorage.setItem(STORAGE_KEYS.user, JSON.stringify(user));
-      } else {
-        localStorage.removeItem(STORAGE_KEYS.user);
-      }
-      localStorage.setItem(STORAGE_KEYS.viewStage, JSON.stringify(nextStage));
-    }
+  setCurrentUser: (user, token, stage) =>
     set((state) => {
-      const isNewUser = !!user && state.currentUser?.id !== user.id;
-      if (isNewUser && typeof window !== 'undefined') {
-        localStorage.setItem('healthmate_hydration_ml', '0');
-        localStorage.setItem('healthmate_unread_notifications', '0');
+      const nextToken = token || null;
+      const cachedProfile =
+        user && state.currentUser && state.currentUser.id === user.id
+          ? state.currentUser.profile
+          : undefined;
+      const nextUser = user
+        ? cachedProfile?.onboardingComplete === true && user.profile?.onboardingComplete !== true
+          ? { ...user, profile: cachedProfile }
+          : user
+        : null;
+      const nextStage = nextUser
+        ? getAuthenticatedViewStage(nextUser) === 'app'
+          ? 'app'
+          : stage || 'onboarding'
+        : 'landing';
+      const isNewUser = !!nextUser && state.currentUser?.id !== nextUser.id;
+
+      if (typeof window !== 'undefined') {
+        if (nextToken) {
+          localStorage.setItem(STORAGE_KEYS.token, nextToken);
+        } else {
+          localStorage.removeItem(STORAGE_KEYS.token);
+        }
+        if (nextUser) {
+          localStorage.setItem(STORAGE_KEYS.user, JSON.stringify(nextUser));
+        } else {
+          localStorage.removeItem(STORAGE_KEYS.user);
+        }
+        localStorage.setItem(STORAGE_KEYS.viewStage, JSON.stringify(nextStage));
+        if (isNewUser) {
+          localStorage.setItem('healthmate_hydration_ml', '0');
+          localStorage.setItem('healthmate_unread_notifications', '0');
+        }
       }
+
       return {
-        currentUser: user,
+        currentUser: nextUser,
         sessionToken: nextToken,
-        isAuthenticated: !!user && !!nextToken,
-        viewStage: user && nextToken ? nextStage : 'landing',
+        isAuthenticated: !!nextUser && !!nextToken,
+        viewStage: nextUser && nextToken ? nextStage : 'landing',
         hydrationLoggedMl: isNewUser ? 0 : state.hydrationLoggedMl,
         unreadNotifications: isNewUser ? 0 : state.unreadNotifications,
       };
-    });
-  },
+    }),
 
   updateCurrentUserProfile: (profile) =>
     set((state) => {

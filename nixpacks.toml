@@ -1,0 +1,13 @@
+providers = ["python"]
+
+[variables]
+PYTHONPATH = "backend"
+
+[phases.setup]
+nixPkgs = ["python311"]
+
+[phases.install]
+cmds = ["python -m pip install -r backend/requirements.txt"]
+
+[start]
+cmd = "python backend/app.py"

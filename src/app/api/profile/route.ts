@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 
-const backendUrl = () => process.env.NEXT_PUBLIC_BACKEND_URL?.trim().replace(/\/+$/, '');
+const backendUrl = () => process.env.NEXT_PUBLIC_API_URL?.trim().replace(/\/+$/, '');
 
 async function proxyProfile(request: NextRequest, method: 'GET' | 'POST') {
   const backendBase = backendUrl();

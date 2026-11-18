@@ -4,17 +4,17 @@ import React, { FormEvent, useState } from 'react';
 import { Activity, HeartPulse, Ruler, Scale, Target, UserRound } from 'lucide-react';
 import { useAppStore } from '@/lib/store';
 import { ActivityLevel, Gender, GoalType } from '@/lib/types';
+import type { User } from '@/lib/types';
 import { ProfileService } from '@/services/profile.service';
 
 interface OnboardingWizardProps {
-  onComplete: () => void;
+  onComplete: (user: User, sessionToken: string) => void;
 }
 
 const fieldClassName =
   'mt-2 h-12 w-full rounded-xl border border-border bg-card px-3 text-sm text-foreground outline-none focus:border-emerald-400/60';
 
 export function OnboardingWizard({ onComplete }: OnboardingWizardProps) {
-  const { updateCurrentUserProfile } = useAppStore();
   const [age, setAge] = useState('');
   const [gender, setGender] = useState<Gender | ''>('');
   const [height, setHeight] = useState('');
@@ -44,8 +44,12 @@ export function OnboardingWizard({ onComplete }: OnboardingWizardProps) {
         throw new Error(response.message || 'Unable to save your profile.');
       }
 
-      updateCurrentUserProfile(response.profile);
-      onComplete();
+      const { currentUser, sessionToken } = useAppStore.getState();
+      if (!currentUser || !sessionToken) {
+        throw new Error('Your session expired. Please sign in again.');
+      }
+      const updatedUser = { ...currentUser, profile: response.profile };
+      onComplete(updatedUser, sessionToken);
     } catch (saveError) {
       console.error('[OnboardingWizard] Profile save error:', saveError);
       setError(saveError instanceof Error ? saveError.message : 'Unable to save your profile. Please try again.');
