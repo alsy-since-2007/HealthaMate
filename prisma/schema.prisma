@@ -74,6 +74,7 @@ model User {
   auditLogs     AuditLog[]
   loginHistory  LoginHistory[]
   authSessions  AuthSession[]
+  menuDetectionCorrections MenuDetectionCorrection[]
 
   @@map("users")
 }
@@ -217,6 +218,7 @@ model MenuMealItem {
   foodItem    FoodItem   @relation(fields: [foodItemId], references: [id])
   category    String     // "Rice", "Dal", "Vegetable", "Bread", "Curd", "Dessert", "NonVeg"
   isOptional  Boolean    @default(false)
+  corrections MenuDetectionCorrection[]
 
   @@map("menu_meal_items")
 }
@@ -233,6 +235,7 @@ model FoodItem {
   carbohydrates Float         // grams
   fat           Float         // grams
   fiber         Float         // grams
+  nutritionAvailable Boolean  @default(false) @map("nutrition_available")
 
   // Micronutrients
   sodium        Float?        // mg
@@ -251,6 +254,22 @@ model FoodItem {
   mealFoods     MealFood[]
 
   @@map("food_items")
+}
+
+model MenuDetectionCorrection {
+  id              String       @id @default(uuid())
+  detectedLabel   String       @map("detected_label")
+  menuItemId      String?      @map("menu_item_id")
+  menuItem        MenuMealItem? @relation(fields: [menuItemId], references: [id], onDelete: SetNull)
+  userId          String?      @map("user_id")
+  user            User?        @relation(fields: [userId], references: [id], onDelete: SetNull)
+  userConfirmed   Boolean      @default(false) @map("user_confirmed")
+  confidence      Float?
+  createdAt       DateTime     @default(now()) @map("created_at")
+
+  @@index([detectedLabel, userConfirmed])
+  @@index([menuItemId])
+  @@map("menu_detection_corrections")
 }
 
 model MealUpload {

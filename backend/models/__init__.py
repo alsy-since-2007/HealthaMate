@@ -10,6 +10,7 @@ from models.food_item import FoodItem
 from models.nutrition import NutritionData
 from models.menu import MonthlyMenu, MenuDay, MenuMeal, MenuMealItem
 from models.meal_history import MealHistory, DetectedMeal
+from models.menu_detection_correction import MenuDetectionCorrection
 from models.recommendation import Recommendation
 from models.feedback_sample import FeedbackSample
 from models.intelligence_models import (
@@ -39,6 +40,7 @@ __all__ = [
     "MenuDay",
     "MenuMeal",
     "MenuMealItem",
+    "MenuDetectionCorrection",
     "MealHistory",
     "DetectedMeal",
     "Recommendation",

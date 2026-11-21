@@ -21,6 +21,7 @@ class FoodItem(db.Model):
     carbohydrates = db.Column(db.Float, nullable=False)   # g
     fat = db.Column(db.Float, nullable=False)             # g
     fiber = db.Column(db.Float, nullable=False, default=0.0)  # g
+    nutrition_available = db.Column(db.Boolean, nullable=False, default=False)
     
     # Micronutrients
     sodium = db.Column(db.Float, default=0.0)             # mg
@@ -78,6 +79,7 @@ class FoodItem(db.Model):
             "carbohydrates": round(self.carbohydrates, 1),
             "fat": round(self.fat, 1),
             "fiber": round(self.fiber, 1),
+            "nutritionAvailable": self.nutrition_available,
             "sodium": self.sodium,
             "potassium": self.potassium,
             "calcium": self.calcium,

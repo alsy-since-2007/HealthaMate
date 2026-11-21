@@ -8,7 +8,10 @@ import {
   Download,
   Utensils,
   Check,
-  X
+  X,
+  Edit2,
+  Trash2,
+  RefreshCw
 } from 'lucide-react';
 import { MonthlyMenu, DayOfWeek, MealType } from '@/lib/types';
 import { useAppStore } from '@/lib/store';
@@ -27,6 +30,26 @@ const DAYS_OF_WEEK: DayOfWeek[] = [
   'SUNDAY'
 ];
 
+interface MenuImportRow {
+  day: DayOfWeek;
+  mealType: MealType;
+  category: string;
+  dishName: string;
+}
+
+interface MenuItemEdit {
+  id: string;
+  itemName: string;
+  category: string;
+  calories: string;
+  protein: string;
+  carbohydrates: string;
+  fat: string;
+  fiber: string;
+  servingSize: string;
+  nutritionAvailable: boolean;
+}
+
 function createEmptyMenu(): MonthlyMenu {
   const now = new Date();
   return {
@@ -40,7 +63,7 @@ function createEmptyMenu(): MonthlyMenu {
 }
 
 export function MonthlyMenuBoard({ onScanTrayRequested }: MonthlyMenuBoardProps) {
-  const { currentUser } = useAppStore();
+  const { currentUser, sessionToken } = useAppStore();
   const isAdmin = currentUser?.role === 'ADMIN' || currentUser?.role === 'MESS_MANAGER';
 
   const [menu, setMenu] = useState<MonthlyMenu>(createEmptyMenu);
@@ -49,6 +72,13 @@ export function MonthlyMenuBoard({ onScanTrayRequested }: MonthlyMenuBoardProps)
   const [csvInput, setCsvInput] = useState('');
   const [selectedMenuFile, setSelectedMenuFile] = useState<File | null>(null);
   const [bannerMessage, setBannerMessage] = useState<string | null>(null);
+  const [bannerIsError, setBannerIsError] = useState(false);
+  const [previewRows, setPreviewRows] = useState<MenuImportRow[] | null>(null);
+  const [editingPreviewIndex, setEditingPreviewIndex] = useState<number | null>(null);
+  const [isPreviewing, setIsPreviewing] = useState(false);
+  const [isUploading, setIsUploading] = useState(false);
+  const [editingItem, setEditingItem] = useState<MenuItemEdit | null>(null);
+  const [isSavingItem, setIsSavingItem] = useState(false);
 
   useEffect(() => {
     fetch('/api/menu', { cache: 'no-store' })
@@ -57,12 +87,14 @@ export function MonthlyMenuBoard({ onScanTrayRequested }: MonthlyMenuBoardProps)
         if (data.success && data.menu) {
           setMenu(data.menu);
           setBannerMessage(null);
+          setBannerIsError(false);
           return;
         }
         throw new Error(data.error || 'Unable to load the published menu.');
       })
       .catch((error: unknown) => {
         console.error('[MonthlyMenuBoard] Menu load failed:', error);
+        setBannerIsError(true);
         setBannerMessage(error instanceof Error ? error.message : 'Unable to load the published menu.');
       });
   }, []);
@@ -70,29 +102,83 @@ export function MonthlyMenuBoard({ onScanTrayRequested }: MonthlyMenuBoardProps)
   const currentDayData = menu.days.find(d => d.dayOfWeek === selectedDay)
     || { id: selectedDay, dayOfWeek: selectedDay, meals: [] };
 
-  const handleBulkCsvUpload = async () => {
+  const createUploadRequest = () => {
+    if (selectedMenuFile) {
+      const formData = new FormData();
+      formData.append('file', selectedMenuFile);
+      formData.append('month', String(menu.month));
+      formData.append('year', String(menu.year));
+      return {
+        body: formData as BodyInit,
+        headers: {
+          ...(sessionToken ? { Authorization: `Bearer ${sessionToken}` } : {}),
+        },
+      };
+    }
+    return {
+      body: JSON.stringify({
+        csvContent: csvInput,
+        month: menu.month,
+        year: menu.year,
+      }),
+      headers: {
+        'Content-Type': 'application/json',
+        ...(sessionToken ? { Authorization: `Bearer ${sessionToken}` } : {}),
+      },
+    };
+  };
+
+  const handlePreviewMenu = async () => {
     if (!selectedMenuFile && !csvInput.trim()) return;
+    if (!sessionToken) {
+      setBannerIsError(true);
+      setBannerMessage('Sign in with an administrator account to upload a menu.');
+      return;
+    }
+    setIsPreviewing(true);
+    setBannerMessage(null);
     try {
-      const requestBody = selectedMenuFile
-        ? (() => {
-            const formData = new FormData();
-            formData.append('file', selectedMenuFile);
-            formData.append('month', String(menu.month));
-            formData.append('year', String(menu.year));
-            return formData;
-          })()
-        : JSON.stringify({
-          csvContent: csvInput,
-          month: menu.month,
-          year: menu.year
-        });
-      const res = await fetch('/api/menu/bulk-upload', {
+      const request = createUploadRequest();
+      const res = await fetch('/api/menu/bulk-upload?preview=true', {
         method: 'POST',
-        ...(selectedMenuFile ? {} : { headers: { 'Content-Type': 'application/json' } }),
-        body: requestBody,
+        headers: request.headers,
+        body: request.body,
       });
       const data = await res.json();
-      const uploadedMenu = data.data?.menu || data.menu;
+      const result = data.data || data;
+      if (!res.ok || !data.success || !Array.isArray(result.rows)) {
+        throw new Error(data.error || 'Unable to preview this menu.');
+      }
+      setPreviewRows(result.rows);
+      setBannerIsError(false);
+    } catch (error) {
+      console.error('[MonthlyMenuBoard] Menu preview failed:', error);
+      setBannerIsError(true);
+      setBannerMessage(error instanceof Error ? error.message : 'Menu upload failed.');
+    } finally {
+      setIsPreviewing(false);
+    }
+  };
+
+  const handleBulkCsvUpload = async () => {
+    if (!previewRows?.length || !sessionToken) return;
+    setIsUploading(true);
+    try {
+      const res = await fetch('/api/menu/bulk-upload', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${sessionToken}`,
+        },
+        body: JSON.stringify({
+          rows: previewRows,
+          month: menu.month,
+          year: menu.year,
+        }),
+      });
+      const data = await res.json();
+      const result = data.data || data;
+      const uploadedMenu = result.menu;
       if (!res.ok || !data.success || !uploadedMenu) {
         throw new Error(data.error || 'Menu upload failed.');
       }
@@ -100,10 +186,143 @@ export function MonthlyMenuBoard({ onScanTrayRequested }: MonthlyMenuBoardProps)
       setShowBulkUploadModal(false);
       setCsvInput('');
       setSelectedMenuFile(null);
-      setBannerMessage('Menu uploaded successfully.');
+      setPreviewRows(null);
+      setEditingPreviewIndex(null);
+      const count = result.mealDaysImported || {};
+      setBannerIsError(false);
+      setBannerMessage(
+        `Menu uploaded successfully. Breakfast Menus Imported: ${count.BREAKFAST || 0}; ` +
+        `Lunch Menus Imported: ${count.LUNCH || 0}; Snacks Menus Imported: ${count.SNACKS || 0}; ` +
+        `Dinner Menus Imported: ${count.DINNER || 0}; Total Food Items Imported: ${result.itemsStored || 0}.`
+      );
     } catch (error) {
       console.error('[MonthlyMenuBoard] Menu upload failed:', error);
+      setBannerIsError(true);
       setBannerMessage(error instanceof Error ? error.message : 'Menu upload failed.');
+    } finally {
+      setIsUploading(false);
+    }
+  };
+
+  const reloadMenu = async () => {
+    const response = await fetch('/api/menu', { cache: 'no-store' });
+    const data = await response.json();
+    if (!response.ok || !data.success || !data.menu) {
+      throw new Error(data.error || 'Unable to refresh the menu.');
+    }
+    setMenu(data.menu);
+  };
+
+  const handleEditMenuItem = (item: MonthlyMenu['days'][number]['meals'][number]['items'][number]) => {
+    setEditingItem({
+      id: item.id,
+      itemName: item.foodItem.name,
+      category: item.category,
+      calories: item.foodItem.nutritionAvailable === false ? '' : String(item.foodItem.calories ?? ''),
+      protein: item.foodItem.nutritionAvailable === false ? '' : String(item.foodItem.protein ?? ''),
+      carbohydrates: item.foodItem.nutritionAvailable === false ? '' : String(item.foodItem.carbohydrates ?? ''),
+      fat: item.foodItem.nutritionAvailable === false ? '' : String(item.foodItem.fat ?? ''),
+      fiber: item.foodItem.nutritionAvailable === false ? '' : String(item.foodItem.fiber ?? ''),
+      servingSize: item.foodItem.nutritionAvailable === false ? '' : String(item.foodItem.servingSize ?? 100),
+      nutritionAvailable: item.foodItem.nutritionAvailable !== false,
+    });
+  };
+
+  const handleSaveMenuItem = async () => {
+    if (!editingItem || !sessionToken) return;
+    const nutritionFields = [
+      editingItem.calories,
+      editingItem.protein,
+      editingItem.carbohydrates,
+      editingItem.fat,
+      editingItem.fiber,
+      editingItem.servingSize,
+    ];
+    if (editingItem.nutritionAvailable && nutritionFields.some((value) => value.trim() === '' || !Number.isFinite(Number(value)) || Number(value) < 0)) {
+      setBannerIsError(true);
+      setBannerMessage('Enter valid non-negative nutrition values or leave nutrition unavailable.');
+      return;
+    }
+    setIsSavingItem(true);
+    try {
+      const { id, itemName, category, nutritionAvailable, ...nutrition } = editingItem;
+      const body = {
+        itemName,
+        category,
+        ...(nutritionAvailable ? {
+          calories: Number(nutrition.calories),
+          protein: Number(nutrition.protein),
+          carbohydrates: Number(nutrition.carbohydrates),
+          fat: Number(nutrition.fat),
+          fiber: Number(nutrition.fiber),
+          servingSize: Number(nutrition.servingSize),
+        } : {}),
+      };
+      const response = await fetch(`/api/menu/items/${encodeURIComponent(id)}`, {
+        method: 'PATCH',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${sessionToken}`,
+        },
+        body: JSON.stringify(body),
+      });
+      const data = await response.json();
+      if (!response.ok || !data.success) {
+        throw new Error(data.error || 'Unable to update the menu item.');
+      }
+      await reloadMenu();
+      setEditingItem(null);
+      setBannerIsError(false);
+      setBannerMessage('Menu item updated successfully.');
+    } catch (error) {
+      setBannerIsError(true);
+      setBannerMessage(error instanceof Error ? error.message : 'Unable to update the menu item.');
+    } finally {
+      setIsSavingItem(false);
+    }
+  };
+
+  const handleRecalculateNutrition = async (itemId: string) => {
+    if (!sessionToken) return;
+    try {
+      const response = await fetch(`/api/menu/items/${encodeURIComponent(itemId)}`, {
+        method: 'PATCH',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${sessionToken}`,
+        },
+        body: JSON.stringify({ recalculateNutrition: true }),
+      });
+      const data = await response.json();
+      if (!response.ok || !data.success) {
+        throw new Error(data.error || 'Nutrition profile could not be recalculated.');
+      }
+      await reloadMenu();
+      setBannerIsError(false);
+      setBannerMessage('Nutrition recalculated from the food database.');
+    } catch (error) {
+      setBannerIsError(true);
+      setBannerMessage(error instanceof Error ? error.message : 'Nutrition profile could not be recalculated.');
+    }
+  };
+
+  const handleDeleteMenuItem = async (itemId: string) => {
+    if (!sessionToken || !window.confirm('Delete this item from the menu?')) return;
+    try {
+      const response = await fetch(`/api/menu/items/${encodeURIComponent(itemId)}`, {
+        method: 'DELETE',
+        headers: { Authorization: `Bearer ${sessionToken}` },
+      });
+      const data = await response.json();
+      if (!response.ok || !data.success) {
+        throw new Error(data.error || 'Unable to delete the menu item.');
+      }
+      await reloadMenu();
+      setBannerIsError(false);
+      setBannerMessage('Menu item deleted successfully.');
+    } catch (error) {
+      setBannerIsError(true);
+      setBannerMessage(error instanceof Error ? error.message : 'Unable to delete the menu item.');
     }
   };
 
@@ -112,7 +331,10 @@ export function MonthlyMenuBoard({ onScanTrayRequested }: MonthlyMenuBoardProps)
     menu.days.forEach(d => {
       d.meals.forEach(m => {
         m.items.forEach(it => {
-          csv += `${d.dayOfWeek},${m.mealType},"${it.foodItem.name}",${it.foodItem.category},${it.foodItem.calories},${it.foodItem.protein},${it.foodItem.carbohydrates},${it.foodItem.fat}\n`;
+          const nutrition = it.foodItem.nutritionAvailable === false
+            ? ['Not Available', 'Not Available', 'Not Available', 'Not Available']
+            : [it.foodItem.calories, it.foodItem.protein, it.foodItem.carbohydrates, it.foodItem.fat];
+          csv += `${d.dayOfWeek},${m.mealType},"${it.foodItem.name}",${it.foodItem.category},${nutrition.join(',')}\n`;
         });
       });
     });
@@ -134,9 +356,15 @@ export function MonthlyMenuBoard({ onScanTrayRequested }: MonthlyMenuBoardProps)
             initial={{ opacity: 0, y: -10 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -10 }}
-            className="p-3 rounded-xl bg-emerald-500/20 border border-emerald-500/40 text-emerald-300 text-xs font-medium flex items-center gap-2"
+            className={`p-3 rounded-xl text-xs font-medium flex items-center gap-2 ${
+              bannerIsError
+                ? 'bg-red-500/10 border border-red-500/30 text-red-300'
+                : 'bg-emerald-500/20 border border-emerald-500/40 text-emerald-300'
+            }`}
           >
-            <Check className="w-4 h-4 text-emerald-400" />
+            {bannerIsError
+              ? <X className="w-4 h-4 text-red-400" />
+              : <Check className="w-4 h-4 text-emerald-400" />}
             <span>{bannerMessage}</span>
           </motion.div>
         )}
@@ -211,6 +439,7 @@ export function MonthlyMenuBoard({ onScanTrayRequested }: MonthlyMenuBoardProps)
       ) : (
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
         {currentDayData.meals.map((meal) => {
+          const hasUnavailableNutrition = meal.items.some((it) => it.foodItem.nutritionAvailable === false);
           const slotCalories = meal.items.reduce((acc, it) => acc + it.foodItem.calories, 0);
           const slotProtein = meal.items.reduce((acc, it) => acc + it.foodItem.protein, 0);
 
@@ -239,19 +468,51 @@ export function MonthlyMenuBoard({ onScanTrayRequested }: MonthlyMenuBoardProps)
                   {meal.items.map((item) => (
                     <div
                       key={item.id}
-                      className="p-2.5 rounded-xl bg-muted border border-border flex items-center justify-between text-xs"
+                      className="p-2.5 rounded-xl bg-muted border border-border flex items-center justify-between gap-2 text-xs"
                     >
                       <div className="min-w-0 pr-2">
                         <span className="font-semibold text-foreground block truncate">
                           {item.foodItem.name}
                         </span>
                         <span className="text-[10px] text-muted-foreground font-mono">
-                          {item.foodItem.calories} kcal &bull; {item.foodItem.protein}g protein
+                          {item.foodItem.nutritionAvailable === false
+                            ? 'Nutrition Not Available'
+                            : `${item.foodItem.calories} kcal • ${item.foodItem.protein}g protein`}
                         </span>
                       </div>
-                      <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-muted text-muted-foreground flex-shrink-0">
-                        {item.foodItem.category}
-                      </span>
+                      <div className="flex items-center gap-1 flex-shrink-0">
+                        <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-muted text-muted-foreground">
+                          {item.foodItem.category}
+                        </span>
+                        {isAdmin && (
+                          <>
+                            <button
+                              onClick={() => handleEditMenuItem(item)}
+                              title="Edit menu item"
+                              aria-label={`Edit ${item.foodItem.name}`}
+                              className="p-1 text-muted-foreground hover:text-emerald-300"
+                            >
+                              <Edit2 className="w-3 h-3" />
+                            </button>
+                            <button
+                              onClick={() => handleRecalculateNutrition(item.id)}
+                              title="Recalculate nutrition"
+                              aria-label={`Recalculate nutrition for ${item.foodItem.name}`}
+                              className="p-1 text-muted-foreground hover:text-emerald-300"
+                            >
+                              <RefreshCw className="w-3 h-3" />
+                            </button>
+                            <button
+                              onClick={() => handleDeleteMenuItem(item.id)}
+                              title="Delete menu item"
+                              aria-label={`Delete ${item.foodItem.name}`}
+                              className="p-1 text-muted-foreground hover:text-red-300"
+                            >
+                              <Trash2 className="w-3 h-3" />
+                            </button>
+                          </>
+                        )}
+                      </div>
                     </div>
                   ))}
                 </div>
@@ -261,7 +522,11 @@ export function MonthlyMenuBoard({ onScanTrayRequested }: MonthlyMenuBoardProps)
               <div className="pt-3 border-t border-border space-y-2.5">
                 <div className="flex justify-between items-center text-[11px] font-mono text-muted-foreground">
                   <span>Slot Total</span>
-                  <span className="text-foreground font-bold">{Math.round(slotCalories)} kcal &bull; {Math.round(slotProtein)}g P</span>
+                  <span className="text-foreground font-bold">
+                    {hasUnavailableNutrition
+                      ? 'Nutrition Not Available'
+                      : `${Math.round(slotCalories)} kcal • ${Math.round(slotProtein)}g P`}
+                  </span>
                 </div>
 
                 <button
@@ -305,7 +570,10 @@ export function MonthlyMenuBoard({ onScanTrayRequested }: MonthlyMenuBoardProps)
               <input
                 type="file"
                 accept=".xlsx,.xls,.csv"
-                onChange={(event) => setSelectedMenuFile(event.target.files?.[0] || null)}
+                onChange={(event) => {
+                  setSelectedMenuFile(event.target.files?.[0] || null);
+                  setPreviewRows(null);
+                }}
                 className="w-full text-xs text-theme-secondary file:mr-3 file:rounded-lg file:border-0 file:bg-emerald-500/20 file:px-3 file:py-2 file:text-emerald-300"
               />
               {selectedMenuFile && (
@@ -315,23 +583,212 @@ export function MonthlyMenuBoard({ onScanTrayRequested }: MonthlyMenuBoardProps)
               <textarea
                 rows={6}
                 value={csvInput}
-                onChange={(e) => setCsvInput(e.target.value)}
+                onChange={(e) => {
+                  setCsvInput(e.target.value);
+                  setPreviewRows(null);
+                }}
                 placeholder="Day,MealType,Category,DishName"
                 className="w-full bg-muted border border-border rounded-xl p-3 font-mono text-xs text-foreground placeholder-gray-500 focus:outline-none focus:border-emerald-500"
               />
 
+              {previewRows && (
+                <div className="space-y-2">
+                  <p className="text-xs font-semibold text-emerald-300">
+                    Preview: {previewRows.length} food items across{' '}
+                    {new Set(previewRows.map((row) => `${row.day}-${row.mealType}`)).size} meals
+                  </p>
+                  <div className="max-h-48 overflow-y-auto rounded-xl border border-border">
+                    <table className="w-full text-left text-[11px]">
+                      <thead className="sticky top-0 bg-muted text-muted-foreground">
+                        <tr>
+                          <th className="p-2">Day</th>
+                          <th className="p-2">Meal</th>
+                          <th className="p-2">Category</th>
+                          <th className="p-2">Food</th>
+                          <th className="p-2">Actions</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {previewRows.map((row, index) => {
+                          const isEditing = editingPreviewIndex === index;
+                          return (
+                            <tr key={`${row.day}-${row.mealType}-${index}`} className="border-t border-border">
+                              <td className="p-2">
+                                {isEditing ? (
+                                  <select
+                                    value={row.day}
+                                    onChange={(event) => {
+                                      const day = DAYS_OF_WEEK.find((value) => value === event.target.value);
+                                      if (day) {
+                                        setPreviewRows((rows) => rows?.map((item, rowIndex) =>
+                                          rowIndex === index ? { ...item, day } : item
+                                        ) ?? null);
+                                      }
+                                    }}
+                                    className="rounded border border-border bg-card p-1"
+                                  >
+                                    {DAYS_OF_WEEK.map((day) => <option key={day}>{day}</option>)}
+                                  </select>
+                                ) : row.day}
+                              </td>
+                              <td className="p-2">
+                                {isEditing ? (
+                                  <select
+                                    value={row.mealType}
+                                    onChange={(event) => {
+                                      const meals: MealType[] = ['BREAKFAST', 'LUNCH', 'SNACKS', 'DINNER'];
+                                      const mealType = meals.find((value) => value === event.target.value);
+                                      if (mealType) {
+                                        setPreviewRows((rows) => rows?.map((item, rowIndex) =>
+                                          rowIndex === index ? { ...item, mealType } : item
+                                        ) ?? null);
+                                      }
+                                    }}
+                                    className="rounded border border-border bg-card p-1"
+                                  >
+                                    {(['BREAKFAST', 'LUNCH', 'SNACKS', 'DINNER'] as MealType[]).map((meal) => (
+                                      <option key={meal}>{meal}</option>
+                                    ))}
+                                  </select>
+                                ) : row.mealType}
+                              </td>
+                              <td className="p-2">
+                                {isEditing ? (
+                                  <input
+                                    value={row.category}
+                                    onChange={(event) => setPreviewRows((rows) => rows?.map((item, rowIndex) =>
+                                      rowIndex === index ? { ...item, category: event.target.value } : item
+                                    ) ?? null)}
+                                    className="w-24 rounded border border-border bg-card p-1"
+                                  />
+                                ) : row.category}
+                              </td>
+                              <td className="p-2">
+                                {isEditing ? (
+                                  <input
+                                    value={row.dishName}
+                                    onChange={(event) => setPreviewRows((rows) => rows?.map((item, rowIndex) =>
+                                      rowIndex === index ? { ...item, dishName: event.target.value } : item
+                                    ) ?? null)}
+                                    className="w-36 rounded border border-border bg-card p-1"
+                                  />
+                                ) : row.dishName}
+                              </td>
+                              <td className="p-2">
+                                <div className="flex items-center gap-1">
+                                  <button
+                                    onClick={() => setEditingPreviewIndex(isEditing ? null : index)}
+                                    aria-label={`${isEditing ? 'Finish editing' : 'Edit'} ${row.dishName}`}
+                                    className="rounded p-1 text-muted-foreground hover:text-emerald-300"
+                                  >
+                                    {isEditing ? <Check className="h-3 w-3" /> : <Edit2 className="h-3 w-3" />}
+                                  </button>
+                                  <button
+                                    onClick={() => {
+                                      setPreviewRows((rows) => rows?.filter((_, rowIndex) => rowIndex !== index) ?? null);
+                                      setEditingPreviewIndex(null);
+                                    }}
+                                    aria-label={`Delete ${row.dishName} from preview`}
+                                    className="rounded p-1 text-muted-foreground hover:text-red-300"
+                                  >
+                                    <Trash2 className="h-3 w-3" />
+                                  </button>
+                                </div>
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              )}
+
               <div className="flex justify-end gap-2 pt-2 border-t border-border">
                 <button
-                  onClick={() => setShowBulkUploadModal(false)}
+                  onClick={() => {
+                    setShowBulkUploadModal(false);
+                    setPreviewRows(null);
+                    setEditingPreviewIndex(null);
+                  }}
                   className="px-3.5 py-1.5 text-xs text-muted-foreground hover:text-foreground"
                 >
                   Cancel
                 </button>
                 <button
-                  onClick={handleBulkCsvUpload}
-                  className="px-4 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-black font-semibold text-xs transition-colors cursor-pointer"
+                  onClick={previewRows ? handleBulkCsvUpload : handlePreviewMenu}
+                  disabled={isPreviewing || isUploading || (previewRows !== null && previewRows.length === 0) || (!previewRows && !selectedMenuFile && !csvInput.trim())}
+                  className="px-4 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 disabled:opacity-50 text-black font-semibold text-xs transition-colors cursor-pointer"
                 >
-                  Upload Menu
+                  {isPreviewing
+                    ? 'Parsing menu...'
+                    : isUploading
+                      ? 'Saving menu...'
+                      : previewRows
+                        ? 'Save Menu'
+                        : 'Preview Parsed Menu'}
+                </button>
+              </div>
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>
+
+      <AnimatePresence>
+        {editingItem && (
+          <div className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm">
+            <motion.div
+              initial={{ scale: 0.95, opacity: 0 }}
+              animate={{ scale: 1, opacity: 1 }}
+              exit={{ scale: 0.95, opacity: 0 }}
+              className="bg-card border border-border rounded-2xl max-w-md w-full p-6 text-foreground shadow-2xl space-y-4"
+            >
+              <h3 className="text-base font-bold">Edit Menu Item</h3>
+              <label className="flex items-center gap-2 text-xs text-muted-foreground">
+                <input
+                  type="checkbox"
+                  checked={editingItem.nutritionAvailable}
+                  onChange={(event) => setEditingItem({ ...editingItem, nutritionAvailable: event.target.checked })}
+                  className="accent-emerald-500"
+                />
+                Nutrition values are available
+              </label>
+              <div className="grid grid-cols-2 gap-3">
+                {([
+                  ['itemName', 'Food name'],
+                  ['category', 'Category'],
+                  ['calories', 'Calories (kcal)'],
+                  ['protein', 'Protein (g)'],
+                  ['carbohydrates', 'Carbs (g)'],
+                  ['fat', 'Fat (g)'],
+                  ['fiber', 'Fibre (g)'],
+                  ['servingSize', 'Serving size (g)'],
+                ] as const).map(([field, label]) => (
+                  <label key={field} className="space-y-1 text-[11px] text-muted-foreground">
+                    <span>{label}</span>
+                    <input
+                      value={editingItem[field]}
+                      onChange={(event) => setEditingItem({ ...editingItem, [field]: event.target.value })}
+                      disabled={!editingItem.nutritionAvailable && field !== 'itemName' && field !== 'category'}
+                      className="w-full rounded-lg border border-border bg-muted p-2 text-xs text-foreground"
+                    />
+                  </label>
+                ))}
+              </div>
+              <div className="flex justify-end gap-2">
+                <button
+                  onClick={() => setEditingItem(null)}
+                  disabled={isSavingItem}
+                  className="px-3 py-1.5 text-xs text-muted-foreground"
+                >
+                  Cancel
+                </button>
+                <button
+                  onClick={handleSaveMenuItem}
+                  disabled={isSavingItem || !editingItem.itemName.trim() || !editingItem.category.trim()}
+                  className="px-4 py-1.5 rounded-lg bg-emerald-500 text-black font-semibold text-xs disabled:opacity-50"
+                >
+                  {isSavingItem ? 'Saving...' : 'Save Item'}
                 </button>
               </div>
             </motion.div>

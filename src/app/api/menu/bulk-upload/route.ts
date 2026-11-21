@@ -11,7 +11,10 @@ export async function POST(request: NextRequest) {
 
   try {
     const authorization = request.headers.get('authorization');
-    const backendResponse = await fetch(`${backendBase}/menu/upload`, {
+    const backendPath = request.nextUrl.searchParams.get('preview') === 'true'
+      ? '/menu/preview'
+      : '/menu/upload';
+    const backendResponse = await fetch(`${backendBase}${backendPath}`, {
       method: 'POST',
       headers: {
         'Content-Type': request.headers.get('content-type') || 'application/json',

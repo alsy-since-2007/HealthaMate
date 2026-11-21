@@ -44,12 +44,24 @@ export async function POST(request: NextRequest) {
       !Array.isArray(body.foods) ||
       body.foods.length === 0 ||
       body.foods.some(
-        (food: { foodName?: unknown; servingWeight?: unknown }) =>
+        (food: {
+          foodName?: unknown;
+          servingWeight?: unknown;
+          menuItemId?: unknown;
+          userConfirmed?: unknown;
+          confidence?: unknown;
+        }) =>
           typeof food.foodName !== 'string' ||
           !food.foodName.trim() ||
           typeof food.servingWeight !== 'number' ||
           !Number.isFinite(food.servingWeight) ||
-          food.servingWeight <= 0
+          food.servingWeight <= 0 ||
+          (food.menuItemId !== undefined && typeof food.menuItemId !== 'string') ||
+          (food.userConfirmed !== undefined && typeof food.userConfirmed !== 'boolean') ||
+          (food.confidence !== undefined && (
+            typeof food.confidence !== 'number' ||
+            !Number.isFinite(food.confidence)
+          ))
       )
     ) {
       return NextResponse.json(
@@ -69,9 +81,20 @@ export async function POST(request: NextRequest) {
             ? Math.min(1, Math.max(0, body.aiConfidence))
             : null,
         notes: 'Confirmed food detection',
-        items: body.foods.map((food: { foodName: string; servingWeight: number }) => ({
+        items: body.foods.map((food: {
+          foodName: string;
+          servingWeight: number;
+          menuItemId?: string;
+          genericClass?: string;
+          userConfirmed?: boolean;
+          confidence?: number;
+        }) => ({
           foodName: food.foodName.trim(),
           quantity: food.servingWeight,
+          menuItemId: food.menuItemId,
+          genericClass: food.genericClass,
+          userConfirmed: food.userConfirmed,
+          confidence: food.confidence,
         })),
       }),
       cache: 'no-store',

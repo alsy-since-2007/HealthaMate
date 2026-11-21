@@ -40,7 +40,7 @@ interface TrayScannerModalProps {
 }
 
 interface TrayNutrition {
-  [key: string]: number | undefined;
+  [key: string]: number | string | boolean | undefined;
   calories?: number;
   protein?: number;
   carbs?: number;
@@ -48,18 +48,54 @@ interface TrayNutrition {
   fat?: number;
   fiber?: number;
   fibre?: number;
+  nutritionSource?: string;
+  estimatedValuesUsed?: boolean;
+  isEstimated?: boolean;
 }
 
 interface TrayFoodPrediction {
   boxId: string;
   foodClass?: string;
   detectedClass?: string;
+  genericClass?: string;
   mappedDish?: string;
+  detectedLabel?: string;
+  matchedMenuItem?: string;
   confidence?: number;
   confidencePercentage?: number;
   estimatedWeight?: number;
   calculatedNutrition?: TrayNutrition;
-  mappedFoodItem?: { name?: string };
+  mappedFoodItem?: {
+    id?: string;
+    name?: string;
+    servingSize?: number;
+    calories?: number;
+    protein?: number;
+    carbohydrates?: number;
+    fat?: number;
+    fiber?: number;
+    nutritionAvailable?: boolean;
+    nutritionSource?: string;
+    estimatedValuesUsed?: boolean;
+    isEstimated?: boolean;
+  };
+  menuItemId?: string;
+  menuMatchFound?: boolean;
+  menuContextAvailable?: boolean;
+  candidateMenuItems?: Array<{
+    id: string;
+    name: string;
+    category: string;
+    correctionCount?: number;
+    foodItem?: TrayFoodPrediction['mappedFoodItem'];
+  }>;
+  requiresMenuChoice?: boolean;
+  userConfirmed?: boolean;
+  nutritionSource?: string;
+  estimatedValuesUsed?: boolean;
+  nutritionAvailable?: boolean;
+  reviewStatus?: 'pending' | 'confirmed';
+  isChoosingMenuItem?: boolean;
   doNotAskUser?: boolean;
   isPieceBased?: boolean;
 }
@@ -68,6 +104,8 @@ interface TrayPredictionData {
   detailedPredictions: TrayFoodPrediction[];
   totalNutrition?: TrayNutrition;
   imageUrl?: string;
+  menuContextAvailable?: boolean;
+  menuNotice?: string;
 }
 
 type JsonRecord = Record<string, unknown>;
@@ -93,6 +131,9 @@ const normalizeNutrition = (value: unknown): TrayNutrition | undefined => {
     const amount = getNumber(value[key]);
     if (amount != null) nutrition[key] = amount;
   }
+  if (typeof value.nutritionSource === 'string') nutrition.nutritionSource = value.nutritionSource;
+  if (typeof value.estimatedValuesUsed === 'boolean') nutrition.estimatedValuesUsed = value.estimatedValuesUsed;
+  if (typeof value.isEstimated === 'boolean') nutrition.isEstimated = value.isEstimated;
   return Object.keys(nutrition).length ? nutrition : undefined;
 };
 
@@ -142,28 +183,92 @@ const normalizePredictionResponse = (response: unknown): TrayPredictionData => {
     const fallbackDetection = isRecord(detections[index]) ? detections[index] : {};
     const metadata = isRecord(companion) ? companion : fallbackDetection;
     const mappedFoodItem = isRecord(item.mappedFoodItem) ? item.mappedFoodItem : undefined;
+    const rawCandidates = Array.isArray(item.candidateMenuItems) ? item.candidateMenuItems : [];
     const confidence = getNumber(item.confidence, metadata.confidence);
-    const confidencePercentage = getNumber(
+    const rawConfidencePercentage = getNumber(
       item.confidencePercentage,
       item.confidence_percentage,
       metadata.confidencePercentage,
       metadata.confidence_percentage
     );
     const confidenceAsFraction = confidence != null && confidence > 1 ? confidence / 100 : confidence;
-    const confidenceAsPercent = confidencePercentage ?? (confidenceAsFraction == null ? undefined : confidenceAsFraction * 100);
+    const confidenceAsPercent = rawConfidencePercentage == null
+      ? (confidenceAsFraction == null ? undefined : confidenceAsFraction * 100)
+      : rawConfidencePercentage <= 1
+        ? rawConfidencePercentage * 100
+        : rawConfidencePercentage;
 
     return {
       boxId: getString(item.boxId, item.id, metadata.boxId, metadata.id) || `food-${index}`,
       foodClass: getString(item.foodClass, item.detectedClass, item.detected_class, item.class, itemName),
       detectedClass: getString(item.detectedClass, item.detected_class, metadata.detectedClass, metadata.detected_class),
+      genericClass: getString(item.genericClass, item.generic_class),
+      detectedLabel: getString(item.detectedLabel, item.genericClass, item.generic_class, item.foodClass),
+      matchedMenuItem: getString(item.matchedMenuItem),
       mappedDish: getString(item.mappedDish, item.foodName, item.name, item.label),
       confidence: confidenceAsFraction,
       confidencePercentage: confidenceAsPercent,
       estimatedWeight: getNumber(item.estimatedWeight, item.estimatedPortion, item.portion, item.weight),
       calculatedNutrition: normalizeNutrition(item.calculatedNutrition ?? item.nutrition ?? item.macros),
       mappedFoodItem: mappedFoodItem
-        ? { name: getString(mappedFoodItem.name, mappedFoodItem.foodName) }
+        ? {
+            id: getString(mappedFoodItem.id),
+            name: getString(mappedFoodItem.name, mappedFoodItem.foodName),
+            servingSize: getNumber(mappedFoodItem.servingSize, mappedFoodItem.serving_size),
+            calories: getNumber(mappedFoodItem.calories),
+            protein: getNumber(mappedFoodItem.protein),
+            carbohydrates: getNumber(mappedFoodItem.carbohydrates),
+            fat: getNumber(mappedFoodItem.fat),
+            fiber: getNumber(mappedFoodItem.fiber),
+            nutritionAvailable: mappedFoodItem.nutritionAvailable !== false,
+            nutritionSource: getString(mappedFoodItem.nutritionSource),
+            estimatedValuesUsed: mappedFoodItem.estimatedValuesUsed === true,
+            isEstimated: mappedFoodItem.isEstimated === true,
+          }
         : undefined,
+      menuItemId: getString(item.menuItemId, item.menu_item_id),
+      menuMatchFound: item.menuMatchFound === true,
+      menuContextAvailable: item.menuContextAvailable === true,
+      requiresMenuChoice: item.requiresMenuChoice === true,
+      candidateMenuItems: rawCandidates.flatMap((rawCandidate) => {
+        if (!isRecord(rawCandidate)) return [];
+        const food = isRecord(rawCandidate.foodItem) ? rawCandidate.foodItem : undefined;
+        const id = getString(rawCandidate.id);
+        const name = getString(rawCandidate.name);
+        if (!id || !name) return [];
+        return [{
+          id,
+          name,
+          category: getString(rawCandidate.category) || 'Food',
+          correctionCount: getNumber(rawCandidate.correctionCount),
+          foodItem: food
+            ? {
+                id: getString(food.id),
+                name: getString(food.name),
+                servingSize: getNumber(food.servingSize),
+                calories: getNumber(food.calories),
+                protein: getNumber(food.protein),
+                carbohydrates: getNumber(food.carbohydrates),
+                fat: getNumber(food.fat),
+                fiber: getNumber(food.fiber),
+                nutritionAvailable: food.nutritionAvailable !== false,
+                nutritionSource: getString(food.nutritionSource),
+                estimatedValuesUsed: food.estimatedValuesUsed === true,
+                isEstimated: food.isEstimated === true,
+              }
+            : undefined,
+        }];
+      }),
+      nutritionAvailable: item.nutritionAvailable === false ? false : true,
+      reviewStatus:
+        item.menuContextAvailable === true &&
+        (item.menuMatchFound !== true || (confidenceAsPercent != null && confidenceAsPercent < 75))
+          ? 'pending'
+          : undefined,
+      isChoosingMenuItem: item.requiresMenuChoice === true,
+      userConfirmed: item.userConfirmed === true,
+      nutritionSource: getString(item.nutritionSource),
+      estimatedValuesUsed: item.estimatedValuesUsed === true,
       doNotAskUser: item.doNotAskUser === true,
       isPieceBased: item.isPieceBased === true,
     };
@@ -175,6 +280,10 @@ const normalizePredictionResponse = (response: unknown): TrayPredictionData => {
       data.totalNutrition ?? data.nutrition ?? data.macros ?? data.nutritionalProfile
     ) ?? normalizeNutrition(data),
     imageUrl: getString(data.imageUrl, data.image_url),
+    menuContextAvailable: typeof data.menuContextAvailable === 'boolean'
+      ? data.menuContextAvailable
+      : undefined,
+    menuNotice: getString(data.menuNotice),
   };
 };
 
@@ -415,6 +524,76 @@ export function TrayScannerModal({
     setWeights((prev) => ({ ...prev, [boxId]: newWeight }));
   };
 
+  const markPredictionReviewed = (boxId: string) => {
+    setPredictionData((current) => current && ({
+      ...current,
+      detailedPredictions: current.detailedPredictions.map((item) =>
+        item.boxId === boxId
+          ? { ...item, reviewStatus: 'confirmed', isChoosingMenuItem: false, userConfirmed: true }
+          : item
+      ),
+    }));
+  };
+
+  const handleUseDetectedItem = (boxId: string) => {
+    markPredictionReviewed(boxId);
+  };
+
+  const handleChooseMenuItem = (boxId: string, menuItemId: string) => {
+    if (!predictionData) return;
+    const prediction = predictionData.detailedPredictions.find((item) => item.boxId === boxId);
+    const candidate = prediction?.candidateMenuItems?.find((item) => item.id === menuItemId);
+    if (!prediction || !candidate) return;
+
+    const food = candidate.foodItem;
+    const servingSize = food?.servingSize && food.servingSize > 0 ? food.servingSize : 100;
+    const weight = weights[boxId] ?? prediction.estimatedWeight ?? servingSize;
+    const hasNutrition = food?.nutritionAvailable !== false &&
+      [food?.calories, food?.protein, food?.carbohydrates, food?.fat, food?.fiber]
+        .every((value) => typeof value === 'number' && Number.isFinite(value));
+    const calculatedNutrition = hasNutrition && food
+      ? {
+          calories: (food.calories ?? 0) * weight / servingSize,
+          protein: (food.protein ?? 0) * weight / servingSize,
+          carbs: (food.carbohydrates ?? 0) * weight / servingSize,
+          fat: (food.fat ?? 0) * weight / servingSize,
+          fiber: (food.fiber ?? 0) * weight / servingSize,
+        }
+      : undefined;
+
+    setPredictionData({
+      ...predictionData,
+      detailedPredictions: predictionData.detailedPredictions.map((item) =>
+        item.boxId === boxId
+          ? {
+              ...item,
+              mappedDish: candidate.name,
+              mappedFoodItem: food ? { ...food, name: candidate.name } : { name: candidate.name },
+              menuItemId: candidate.id,
+              menuMatchFound: true,
+              nutritionAvailable: hasNutrition,
+              calculatedNutrition,
+              reviewStatus: 'confirmed',
+              isChoosingMenuItem: false,
+              requiresMenuChoice: false,
+              userConfirmed: true,
+              nutritionSource: food?.isEstimated ? 'estimated' : 'menu_item',
+              estimatedValuesUsed: food?.estimatedValuesUsed === true || food?.isEstimated === true,
+            }
+          : item
+      ),
+    });
+  };
+
+  const handleChangePredictionItem = (boxId: string) => {
+    setPredictionData((current) => current && ({
+      ...current,
+      detailedPredictions: current.detailedPredictions.map((item) =>
+        item.boxId === boxId ? { ...item, isChoosingMenuItem: true } : item
+      ),
+    }));
+  };
+
   // Step 12: Roti Ask Once Handler
   const handleSelectRotiCount = (count: number) => {
     setRotiCount(count);
@@ -428,7 +607,7 @@ export function TrayScannerModal({
   // Step 11: User Override - Delete an item
   const handleDeleteItem = (boxId: string) => {
     if (!predictionData) return;
-    const updated = predictionData.detailedPredictions.filter((p: any) => p.boxId !== boxId);
+    const updated = predictionData.detailedPredictions.filter((prediction) => prediction.boxId !== boxId);
     setPredictionData({ ...predictionData, detailedPredictions: updated });
     if (boxId === rotiBoxId) {
       setRotiBoxId(null);
@@ -476,12 +655,16 @@ export function TrayScannerModal({
     setIsSaving(true);
     try {
       const detailedPredictions = predictionData.detailedPredictions;
-      const itemsToLog = detailedPredictions.map((item: any) => ({
+      const itemsToLog = detailedPredictions.map((item) => ({
         foodName: item.mappedDish || item.mappedFoodItem?.name || item.foodClass,
-        servingWeight: weights[item.boxId] ?? item.estimatedWeight
+        servingWeight: weights[item.boxId] ?? item.estimatedWeight,
+        menuItemId: item.menuItemId,
+        genericClass: item.genericClass || item.detectedClass || item.foodClass,
+        userConfirmed: true,
+        confidence: item.confidence,
       }));
       const confidence = detailedPredictions.reduce(
-        (sum: number, item: any) => sum + (typeof item.confidence === 'number' ? item.confidence : 0),
+        (sum: number, item) => sum + (typeof item.confidence === 'number' ? item.confidence : 0),
         0
       ) / detailedPredictions.length;
 
@@ -527,13 +710,40 @@ export function TrayScannerModal({
       return null;
     };
 
-    const fromTotal = readValue(predictionData?.totalNutrition);
-    if (fromTotal != null) return fromTotal;
-
-    const values = predictionData?.detailedPredictions.map((item) => readValue(item.calculatedNutrition)) ?? [];
+    const values = predictionData?.detailedPredictions.map((item) => {
+      const food = item.mappedFoodItem;
+      if (food && food.nutritionAvailable !== false &&
+          [food?.calories, food?.protein, food?.carbohydrates, food?.fat, food?.fiber]
+            .every((value) => typeof value === 'number' && Number.isFinite(value))) {
+        const servingSize = food.servingSize && food.servingSize > 0 ? food.servingSize : 100;
+        const weight = weights[item.boxId] ?? item.estimatedWeight ?? servingSize;
+        const macroValues: Record<string, number | undefined> = {
+          calories: food.calories,
+          protein: food.protein,
+          carbs: food.carbohydrates,
+          carbohydrates: food.carbohydrates,
+          fat: food.fat,
+          fiber: food.fiber,
+          fibre: food.fiber,
+        };
+        const amount = macroValues[keys[0]];
+        return typeof amount === 'number' ? amount * weight / servingSize : null;
+      }
+      return item.nutritionAvailable === false ? null : readValue(item.calculatedNutrition);
+    }) ?? [];
     if (!values.length || values.some((value) => value == null)) return null;
     return values.reduce<number>((sum, value) => sum + (value ?? 0), 0);
   };
+
+  const hasUnreviewedDetections = Boolean(predictionData?.detailedPredictions.some((item) =>
+    item.reviewStatus === 'pending'
+  ));
+  const estimatedValuesUsed = predictionData?.totalNutrition?.estimatedValuesUsed === true ||
+    Boolean(predictionData?.detailedPredictions.some((item) =>
+      item.estimatedValuesUsed ||
+      item.nutritionSource === 'estimated' ||
+      item.calculatedNutrition?.isEstimated === true
+    ));
 
   const estimatedPortion = predictionData?.detailedPredictions.length &&
     predictionData.detailedPredictions.every((item) =>
@@ -794,6 +1004,11 @@ export function TrayScannerModal({
 
               {predictionData && (
                 <div className="space-y-4">
+                  {predictionData.menuContextAvailable === false && (
+                    <p className="rounded-xl border border-amber-500/30 bg-amber-950/20 px-4 py-3 text-xs text-amber-200">
+                      {predictionData.menuNotice || 'No active menu found. Using generic food recognition.'}
+                    </p>
+                  )}
                   <div className="flex items-center justify-between border-b border-border pb-2">
                     <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Detected Foods</span>
                   </div>
@@ -805,24 +1020,141 @@ export function TrayScannerModal({
                   ) : (
                     <>
                       <div className="space-y-2">
-                        {predictionData.detailedPredictions.map((pred) => (
-                          <div key={pred.boxId} className="flex items-center justify-between rounded-xl border border-border bg-muted px-4 py-3">
-                            <span className="text-sm font-semibold text-foreground">
-                              {pred.mappedDish || pred.mappedFoodItem?.name || pred.foodClass || pred.detectedClass || 'Not Available'}
-                            </span>
-                            <span className="text-xs font-mono font-bold text-emerald-300">
-                              {typeof pred.confidencePercentage === 'number'
-                                ? `${Math.round(pred.confidencePercentage)}%`
-                                : typeof pred.confidence === 'number'
-                                  ? `${Math.round(pred.confidence <= 1 ? pred.confidence * 100 : pred.confidence)}%`
-                                  : 'Not Available'}
-                            </span>
-                          </div>
-                        ))}
+                        {predictionData.detailedPredictions.map((pred) => {
+                          const confidence = pred.confidencePercentage ??
+                            (typeof pred.confidence === 'number'
+                              ? (pred.confidence <= 1 ? pred.confidence * 100 : pred.confidence)
+                              : null);
+                          const isAmbiguousMatch = pred.menuContextAvailable && pred.requiresMenuChoice;
+                          const isUnknownMenuItem = pred.menuContextAvailable &&
+                            !pred.menuMatchFound &&
+                            !pred.requiresMenuChoice;
+                          const isLowConfidence = confidence != null && confidence < 75 && !pred.doNotAskUser;
+                          const detectedName = pred.foodClass || pred.detectedClass || pred.mappedDish || 'Food';
+                          return (
+                            <div key={pred.boxId} className="rounded-xl border border-border bg-muted px-4 py-3 space-y-3">
+                              <div className="flex items-center justify-between">
+                                <span className="text-sm font-semibold text-foreground">
+                                  {pred.mappedDish || pred.mappedFoodItem?.name || detectedName}
+                                </span>
+                                <span className={`text-xs font-mono font-bold ${isLowConfidence ? 'text-amber-300' : 'text-emerald-300'}`}>
+                                  {confidence == null ? 'Not Available' : `${Math.round(confidence)}%`}
+                                </span>
+                              </div>
+
+                              {pred.reviewStatus === 'pending' && isUnknownMenuItem && (
+                                <div className="rounded-lg border border-amber-500/30 bg-amber-950/20 p-3 space-y-2">
+                                  <p className="text-xs text-amber-200">
+                                    {detectedName} detected. This item is not part of today&apos;s menu.
+                                    {isLowConfidence ? ' The confidence is also below 75%.' : ''}
+                                  </p>
+                                  <div className="flex flex-wrap gap-2">
+                                    <button
+                                      onClick={() => handleUseDetectedItem(pred.boxId)}
+                                      className="rounded-md bg-amber-400 px-2.5 py-1 text-[11px] font-semibold text-black"
+                                    >
+                                      Use {detectedName}
+                                    </button>
+                                    <button
+                                      onClick={() => handleChangePredictionItem(pred.boxId)}
+                                      disabled={!pred.candidateMenuItems?.length}
+                                      className="rounded-md border border-border px-2.5 py-1 text-[11px] disabled:opacity-50"
+                                    >
+                                      Select Menu Item
+                                    </button>
+                                    <button
+                                      onClick={() => handleDeleteItem(pred.boxId)}
+                                      className="rounded-md border border-border px-2.5 py-1 text-[11px]"
+                                    >
+                                      Ignore Detection
+                                    </button>
+                                  </div>
+                                </div>
+                              )}
+
+                              {pred.reviewStatus === 'pending' && isAmbiguousMatch && (
+                                <fieldset className="rounded-lg border border-amber-500/30 bg-amber-950/20 p-3 space-y-2">
+                                  <legend className="px-1 text-xs text-amber-200">
+                                    Choose the detected item from today&apos;s menu
+                                  </legend>
+                                  {pred.candidateMenuItems?.map((candidate) => (
+                                    <label
+                                      key={candidate.id}
+                                      className="flex cursor-pointer items-center justify-between gap-2 rounded-md border border-border px-2.5 py-2 text-xs"
+                                    >
+                                      <span className="flex items-center gap-2">
+                                        <input
+                                          type="radio"
+                                          name={`menu-choice-${pred.boxId}`}
+                                          value={candidate.id}
+                                          onChange={() => handleChooseMenuItem(pred.boxId, candidate.id)}
+                                          className="accent-emerald-500"
+                                        />
+                                        {candidate.name}
+                                      </span>
+                                      {(candidate.correctionCount || 0) > 0 && (
+                                        <span className="text-[10px] text-emerald-300">
+                                          {candidate.correctionCount} confirmed matches
+                                        </span>
+                                      )}
+                                    </label>
+                                  ))}
+                                </fieldset>
+                              )}
+
+                              {pred.reviewStatus === 'pending' && !isUnknownMenuItem && isLowConfidence && (
+                                <div className="rounded-lg border border-amber-500/30 bg-amber-950/20 p-3 space-y-2">
+                                  <p className="text-xs text-amber-200">
+                                    Low confidence detection. Detected: {pred.mappedDish || detectedName} ({Math.round(confidence)}%). Please confirm.
+                                  </p>
+                                  <div className="flex flex-wrap gap-2">
+                                    <button
+                                      onClick={() => markPredictionReviewed(pred.boxId)}
+                                      className="rounded-md bg-amber-400 px-2.5 py-1 text-[11px] font-semibold text-black"
+                                    >
+                                      Confirm
+                                    </button>
+                                    <button
+                                      onClick={() => handleChangePredictionItem(pred.boxId)}
+                                      disabled={!pred.candidateMenuItems?.length}
+                                      className="rounded-md border border-border px-2.5 py-1 text-[11px] disabled:opacity-50"
+                                    >
+                                      Change Item
+                                    </button>
+                                    <button
+                                      onClick={() => handleDeleteItem(pred.boxId)}
+                                      className="rounded-md border border-border px-2.5 py-1 text-[11px]"
+                                    >
+                                      Remove
+                                    </button>
+                                  </div>
+                                </div>
+                              )}
+
+                              {pred.isChoosingMenuItem && !isAmbiguousMatch && (
+                                <select
+                                  value=""
+                                  onChange={(event) => handleChooseMenuItem(pred.boxId, event.target.value)}
+                                  className="w-full rounded-lg border border-border bg-card p-2 text-xs text-foreground"
+                                >
+                                  <option value="" disabled>Choose an item from today&apos;s menu</option>
+                                  {pred.candidateMenuItems?.map((candidate) => (
+                                    <option key={candidate.id} value={candidate.id}>
+                                      {candidate.name}
+                                    </option>
+                                  ))}
+                                </select>
+                              )}
+                            </div>
+                          );
+                        })}
                       </div>
 
                       <div className="rounded-xl border border-border bg-muted p-4">
                         <h4 className="mb-3 text-xs font-semibold uppercase tracking-wider text-muted-foreground">Nutrition Summary</h4>
+                        {estimatedValuesUsed && (
+                          <p className="mb-3 text-xs text-amber-300">Estimated values used where menu-item nutrition was unavailable.</p>
+                        )}
                         <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
                           {[
                             { label: 'Calories', value: getNutritionValue('calories'), unit: 'kcal' },
@@ -866,9 +1198,9 @@ export function TrayScannerModal({
             </button>
             <button
               onClick={handleConfirmMeal}
-              disabled={isSaving || !predictionData?.detailedPredictions?.length}
+              disabled={isSaving || !predictionData?.detailedPredictions?.length || hasUnreviewedDetections}
               className={`px-5 py-2.5 rounded-xl font-bold text-xs flex items-center gap-2 cursor-pointer transition-all ${
-                isSaving || !predictionData?.detailedPredictions?.length
+                isSaving || !predictionData?.detailedPredictions?.length || hasUnreviewedDetections
                   ? 'bg-muted text-gray-500 cursor-not-allowed'
                   : 'bg-emerald-500 hover:bg-emerald-400 text-black shadow-lg shadow-emerald-500/20'
               }`}

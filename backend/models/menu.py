@@ -94,6 +94,7 @@ class MenuMealItem(db.Model):
     # Relationships
     menu_meal = db.relationship("MenuMeal", back_populates="items")
     food_item = db.relationship("FoodItem", back_populates="menu_meal_items")
+    detected_meals = db.relationship("DetectedMeal", back_populates="menu_item")
     
     def to_dict(self) -> dict:
         return {

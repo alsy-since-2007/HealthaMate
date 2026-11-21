@@ -1,6 +1,17 @@
 from datetime import datetime
 from typing import Dict, Any, List, Optional
-from models import MonthlyMenu, MenuDay, MenuMeal, MenuMealItem, FoodItem
+from sqlalchemy import func
+
+from models import (
+    db,
+    FoodItem,
+    MenuDay,
+    MenuDetectionCorrection,
+    MenuMeal,
+    MenuMealItem,
+    MonthlyMenu,
+)
+from services.nutrition_service import NutritionService
 
 
 class MenuMatchingService:
@@ -37,79 +48,103 @@ class MenuMatchingService:
         m_type = meal_type.upper()
         norm_class = generic_class.lower().strip()
 
-        # 1. Search in today's mess menu
+        # 1. Resolve candidates from today's active menu before using the catalog.
         active_menu = cls.get_active_menu()
         if active_menu:
             menu_day = MenuDay.query.filter_by(menu_id=active_menu.id, day_of_week=dow).first()
-            if menu_day:
-                menu_meal = MenuMeal.query.filter_by(menu_day_id=menu_day.id, meal_type=m_type).first()
-                if menu_meal and menu_meal.items:
-                    for item in menu_meal.items:
-                        food = item.food_item
-                        if not food:
-                            continue
+            menu_meal = (
+                MenuMeal.query.filter_by(menu_day_id=menu_day.id, meal_type=m_type).first()
+                if menu_day else None
+            )
+            menu_items = menu_meal.items if menu_meal else []
+            candidates = cls._menu_candidates(menu_items, norm_class)
+            matching_items = [
+                item for item in menu_items
+                if item.food_item and cls._matches_generic_food(norm_class, item)
+            ]
+            if len(matching_items) == 1:
+                matched_item = matching_items[0]
+                return cls._build_mapping_result(
+                    generic_class,
+                    matched_item.food_item,
+                    True,
+                    dow,
+                    m_type,
+                    matched_item,
+                    candidates=candidates,
+                    menu_context_available=True,
+                )
+            if len(matching_items) > 1:
+                return cls._build_mapping_result(
+                    generic_class,
+                    None,
+                    False,
+                    dow,
+                    m_type,
+                    candidates=cls._menu_candidates(matching_items, norm_class),
+                    menu_context_available=True,
+                    requires_menu_choice=True,
+                )
 
-                        food_name = food.name.lower()
-                        category = food.category.lower()
-                        item_cat = item.category.lower()
+            return cls._build_mapping_result(
+                generic_class,
+                None,
+                False,
+                dow,
+                m_type,
+                candidates=candidates,
+                menu_context_available=True,
+            )
 
-                        # Rice matching
-                        if "rice" in norm_class or norm_class in ("biryani", "pulao", "grain"):
-                            if "rice" in category or "rice" in food_name or "biryani" in food_name or "pulao" in food_name:
-                                return cls._build_mapping_result(generic_class, food, True, dow, m_type)
-
-                        # Dal / Lentil matching
-                        if "dal" in norm_class or "lentil" in norm_class or "sambar" in norm_class or "sambhar" in norm_class:
-                            if "dal" in category or "dal" in food_name or "sambhar" in food_name or "sambar" in food_name:
-                                return cls._build_mapping_result(generic_class, food, True, dow, m_type)
-
-                        # Paneer matching
-                        if "paneer" in norm_class:
-                            if "paneer" in category or "paneer" in food_name:
-                                return cls._build_mapping_result(generic_class, food, True, dow, m_type)
-
-                        # Vegetable Curry / Sabji matching
-                        if any(term in norm_class for term in ["vegetable", "sabji", "bhindi", "gobhi", "aloo", "matar"]):
-                            if not any(nv in food_name for nv in ["chicken", "egg", "meat", "fish", "mutton"]) and category != "non-veg":
-                                if category in ("sabji", "vegetable") or item_cat == "vegetable" or "curry" in food_name or "masala" in food_name or "bhindi" in food_name:
-                                    return cls._build_mapping_result(generic_class, food, True, dow, m_type)
-
-                        # Roti / Bread matching
-                        if any(term in norm_class for term in ["roti", "bread", "phulka", "paratha", "naan", "poori"]):
-                            if "bread" in category or "roti" in food_name or "phulka" in food_name or "paratha" in food_name:
-                                return cls._build_mapping_result(generic_class, food, True, dow, m_type)
-
-                        # Curd / Raita / Dairy matching
-                        if any(term in norm_class for term in ["curd", "raita", "dahi", "dairy", "chaach"]):
-                            if "dairy" in category or "curd" in food_name or "raita" in food_name:
-                                return cls._build_mapping_result(generic_class, food, True, dow, m_type)
-
-                        # Salad matching
-                        if "salad" in norm_class:
-                            if "salad" in category or "salad" in food_name:
-                                return cls._build_mapping_result(generic_class, food, True, dow, m_type)
-
-                        # Dessert / Sweet matching
-                        if any(term in norm_class for term in ["dessert", "sweet", "jamun", "kheer", "halwa"]):
-                            if "dessert" in category or "jamun" in food_name or "kheer" in food_name:
-                                return cls._build_mapping_result(generic_class, food, True, dow, m_type)
-
-                        # Non-Veg / Chicken / Egg matching
-                        if any(term in norm_class for term in ["chicken", "egg", "meat", "non-veg"]):
-                            if "non-veg" in category or "chicken" in food_name or "egg" in food_name:
-                                return cls._build_mapping_result(generic_class, food, True, dow, m_type)
-
-                        # Tea / Coffee / Beverage matching
-                        if any(term in norm_class for term in ["tea", "chai", "coffee", "milk"]):
-                            if "dairy" in category or any(w in food_name for w in ["tea", "chai", "coffee", "milk"]):
-                                return cls._build_mapping_result(generic_class, food, True, dow, m_type)
-
-        # 2. Fallback to global food catalog
+        # Preserve catalog mapping when no active menu is available.
         fallback_food = cls._find_global_fallback(norm_class)
         return cls._build_mapping_result(generic_class, fallback_food, False, dow, m_type)
 
+    @staticmethod
+    def _matches_generic_food(generic_class: str, menu_item: MenuMealItem) -> bool:
+        food = menu_item.food_item
+        food_name = food.name.lower().strip()
+        category = (food.category or "").lower()
+        item_category = (menu_item.category or "").lower()
+        if generic_class == food_name or generic_class in food_name or food_name in generic_class:
+            return True
+
+        if "rice" in generic_class or generic_class in ("biryani", "pulao", "grain"):
+            return "rice" in category or any(term in food_name for term in ("rice", "biryani", "pulao"))
+        if any(term in generic_class for term in ("dal", "lentil", "sambar", "sambhar")):
+            return "dal" in category or any(term in food_name for term in ("dal", "sambhar", "sambar"))
+        if "paneer" in generic_class:
+            return "paneer" in category or "paneer" in food_name
+        if any(term in generic_class for term in (
+            "vegetable", "sabji", "curry", "gravy", "bhindi", "gobhi",
+            "aloo", "matar", "rajma", "chole", "bhaji",
+        )):
+            is_non_vegetarian = any(term in food_name for term in ("chicken", "egg", "meat", "fish", "mutton"))
+            return (
+                not is_non_vegetarian
+                and category != "non-veg"
+                and (
+                    category in ("sabji", "vegetable")
+                    or item_category == "vegetable"
+                    or any(term in food_name for term in ("curry", "masala", "bhindi", "bhaji"))
+                )
+            )
+        if any(term in generic_class for term in ("roti", "bread", "phulka", "paratha", "naan", "poori")):
+            return "bread" in category or any(term in food_name for term in ("roti", "bread", "phulka", "paratha", "naan", "poori"))
+        if any(term in generic_class for term in ("curd", "raita", "dahi", "dairy", "chaach")):
+            return "dairy" in category or any(term in food_name for term in ("curd", "raita", "dahi", "chaach"))
+        if "salad" in generic_class:
+            return "salad" in category or "salad" in food_name
+        if any(term in generic_class for term in ("dessert", "sweet", "jamun", "kheer", "halwa")):
+            return "dessert" in category or any(term in food_name for term in ("jamun", "kheer", "halwa"))
+        if any(term in generic_class for term in ("chicken", "egg", "meat", "non-veg", "fish", "mutton")):
+            return "non-veg" in category or any(term in food_name for term in ("chicken", "egg", "meat", "fish", "mutton"))
+        if any(term in generic_class for term in ("tea", "chai", "coffee", "milk")):
+            return "dairy" in category or any(term in food_name for term in ("tea", "chai", "coffee", "milk"))
+        return False
+
     @classmethod
-    def _find_global_fallback(cls, norm_class: str) -> FoodItem:
+    def _find_global_fallback(cls, norm_class: str) -> Optional[FoodItem]:
         """Find best matching food item in the global FoodItem table."""
         # Common synonym dictionary mapping internal YOLO classes to actual cafeteria dishes
         synonyms = {
@@ -160,10 +195,14 @@ class MenuMatchingService:
     def _build_mapping_result(
         cls,
         generic_class: str,
-        food_item: FoodItem,
+        food_item: Optional[FoodItem],
         menu_match_found: bool,
         day_of_week: str,
         meal_type: str,
+        menu_item: Optional[MenuMealItem] = None,
+        candidates: Optional[List[Dict[str, Any]]] = None,
+        menu_context_available: bool = False,
+        requires_menu_choice: bool = False,
     ) -> Dict[str, Any]:
         """Construct structured menu resolution mapping."""
         if menu_match_found:
@@ -171,20 +210,96 @@ class MenuMatchingService:
                 f'Matched generic "{generic_class}" to "{food_item.name}" '
                 f"from today's {day_of_week} {meal_type} mess menu."
             )
-        else:
+        elif food_item:
             rationale = (
                 f'Fallback generic "{generic_class}" matched to catalog item '
                 f'"{food_item.name}" (not scheduled on today\'s {day_of_week} {meal_type} menu).'
             )
+        else:
+            rationale = f'No matching item was found on today\'s {day_of_week} {meal_type} menu.'
 
-        return {
+        result = {
             "genericClass": generic_class,
-            "mappedDish": food_item.name,
-            "dishCategory": food_item.category,
+            "mappedDish": food_item.name if food_item else generic_class,
+            "dishCategory": food_item.category if food_item else "Unknown",
             "menuMatchFound": menu_match_found,
             "rationale": rationale,
             "foodItem": food_item,
+            "menuItemId": menu_item.id if menu_item else None,
+            "candidateMenuItems": candidates if candidates is not None else [],
+            "menuContextAvailable": menu_context_available,
+            "requiresMenuChoice": requires_menu_choice,
         }
+        return result
+
+    @staticmethod
+    def _menu_candidates(
+        items: List[MenuMealItem],
+        generic_label: Optional[str] = None,
+    ) -> List[Dict[str, Any]]:
+        item_ids = [item.id for item in items if item.id]
+        correction_counts = {}
+        if generic_label and item_ids:
+            correction_rows = (
+                db.session.query(
+                    MenuDetectionCorrection.menu_item_id,
+                    func.count(MenuDetectionCorrection.id),
+                )
+                .filter(
+                    MenuDetectionCorrection.detected_label == generic_label.casefold(),
+                    MenuDetectionCorrection.user_confirmed.is_(True),
+                    MenuDetectionCorrection.menu_item_id.in_(item_ids),
+                )
+                .group_by(MenuDetectionCorrection.menu_item_id)
+                .all()
+            )
+            correction_counts = dict(correction_rows)
+
+        candidates = []
+        for item in items:
+            if not item.food_item:
+                continue
+            food = item.food_item
+            food_profile = food.to_dict()
+            nutrition = NutritionService.get_food_item_nutrition(food.name)
+            if nutrition and not getattr(food, "nutrition_available", True):
+                food_profile.update({
+                    "servingSize": nutrition["serving_size"],
+                    "calories": nutrition["calories"],
+                    "protein": nutrition["protein"],
+                    "carbohydrates": nutrition["carbs"],
+                    "fat": nutrition["fat"],
+                    "fiber": nutrition["fiber"],
+                    "nutritionAvailable": True,
+                    "nutritionSource": "food_database",
+                })
+            elif not food_profile.get("nutritionAvailable"):
+                estimated = NutritionService._estimate_from_food_category(
+                    food.name,
+                    food.serving_size or 100,
+                )
+                if estimated:
+                    food_profile.update({
+                        "servingSize": food.serving_size or 100,
+                        "calories": estimated["calories"],
+                        "protein": estimated["protein"],
+                        "carbohydrates": estimated["carbs"],
+                        "fat": estimated["fat"],
+                        "fiber": estimated["fiber"],
+                        "nutritionAvailable": True,
+                        "nutritionSource": "estimated",
+                        "estimatedValuesUsed": True,
+                        "isEstimated": True,
+                    })
+            candidates.append({
+                "id": item.id,
+                "name": food.name,
+                "category": food.category,
+                "foodItem": food_profile,
+                "correctionCount": correction_counts.get(item.id, 0),
+            })
+        candidates.sort(key=lambda candidate: candidate["correctionCount"], reverse=True)
+        return candidates
 
     @classmethod
     def resolve_final_prediction(

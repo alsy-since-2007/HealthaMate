@@ -56,11 +56,11 @@ class MealHistory(db.Model):
             "mealType": self.meal_type,
             "imageUrl": self.image_url,
             "notes": self.notes,
-            "totalCalories": round(self.total_calories),
-            "totalProtein": round(self.total_protein, 1),
-            "totalCarbs": round(self.total_carbs, 1),
-            "totalFat": round(self.total_fat, 1),
-            "totalFiber": round(self.total_fiber, 1),
+            "totalCalories": round(self.total_calories) if self.total_calories is not None else None,
+            "totalProtein": round(self.total_protein, 1) if self.total_protein is not None else None,
+            "totalCarbs": round(self.total_carbs, 1) if self.total_carbs is not None else None,
+            "totalFat": round(self.total_fat, 1) if self.total_fat is not None else None,
+            "totalFiber": round(self.total_fiber, 1) if self.total_fiber is not None else None,
             "aiConfidence": round(self.ai_confidence, 2) if self.ai_confidence else None,
             "mealScore": self.meal_score,
             "trayType": self.tray_type,
@@ -86,11 +86,14 @@ class DetectedMeal(db.Model):
     id = db.Column(db.String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
     meal_history_id = db.Column(db.String(36), db.ForeignKey("meal_history.id", ondelete="CASCADE"), nullable=False)
     food_item_id = db.Column(db.String(36), db.ForeignKey("food_items.id", ondelete="SET NULL"), nullable=True)
+    menu_item_id = db.Column(db.String(36), db.ForeignKey("menu_meal_items.id", ondelete="SET NULL"), nullable=True, index=True)
     
     generic_class = db.Column(db.String(50), nullable=True)  # e.g., "Rice", "Dal", "Paneer"
     food_name = db.Column(db.String(100), nullable=False)     # e.g., "Jeera Rice"
     estimated_weight = db.Column(db.Float, nullable=False)   # in grams
-    confidence = db.Column(db.Float, default=0.85)           # Confidence percentage/score
+    confidence = db.Column(db.Float, nullable=True)
+    user_confirmed = db.Column(db.Boolean, nullable=False, default=False)
+    nutrition_source = db.Column(db.String(30), nullable=True)
     
     # Special Food Rules: Count-based estimation (Roti, Paratha, Kulcha)
     is_count_based = db.Column(db.Boolean, default=False)
@@ -112,6 +115,7 @@ class DetectedMeal(db.Model):
     # Relationships
     meal_history = db.relationship("MealHistory", back_populates="foods")
     food_item = db.relationship("FoodItem", back_populates="detected_meals")
+    menu_item = db.relationship("MenuMealItem", back_populates="detected_meals")
     
     def to_dict(self) -> dict:
         bbox = None
@@ -131,17 +135,22 @@ class DetectedMeal(db.Model):
         return {
             "id": self.id,
             "foodItemId": self.food_item_id,
+            "menuItemId": self.menu_item_id,
             "foodName": self.food_name,
             "genericClass": self.generic_class,
+            "detectedLabel": self.generic_class,
+            "matchedMenuItem": self.menu_item.food_item.name if self.menu_item and self.menu_item.food_item else None,
+            "userConfirmed": self.user_confirmed,
+            "nutritionSource": self.nutrition_source,
             "estimatedWeight": round(self.estimated_weight, 1),
-            "confidence": round(self.confidence, 2) if self.confidence else 0.85,
+            "confidence": round(self.confidence, 2) if self.confidence is not None else None,
             "isCountBased": self.is_count_based,
             "pieceCount": self.piece_count,
-            "calories": round(self.calories),
-            "protein": round(self.protein, 1),
-            "carbs": round(self.carbs, 1),
-            "fat": round(self.fat, 1),
-            "fiber": round(self.fiber, 1),
+            "calories": round(self.calories) if self.calories is not None else None,
+            "protein": round(self.protein, 1) if self.protein is not None else None,
+            "carbs": round(self.carbs, 1) if self.carbs is not None else None,
+            "fat": round(self.fat, 1) if self.fat is not None else None,
+            "fiber": round(self.fiber, 1) if self.fiber is not None else None,
             "depthMm": round(self.depth_mm, 1) if self.depth_mm else None,
             "areaCm2": round(self.area_cm2, 1) if self.area_cm2 else None,
             "boundingBox": bbox,

@@ -151,11 +151,11 @@ class HealthAnalysisService:
                     "fiber": 0.0,
                     "mealCount": 0,
                 }
-            daily_map[d_str]["calories"] += m.total_calories
-            daily_map[d_str]["protein"] += m.total_protein
-            daily_map[d_str]["carbs"] += m.total_carbs
-            daily_map[d_str]["fat"] += m.total_fat
-            daily_map[d_str]["fiber"] += m.total_fiber
+            daily_map[d_str]["calories"] += m.total_calories or 0
+            daily_map[d_str]["protein"] += m.total_protein or 0
+            daily_map[d_str]["carbs"] += m.total_carbs or 0
+            daily_map[d_str]["fat"] += m.total_fat or 0
+            daily_map[d_str]["fiber"] += m.total_fiber or 0
             daily_map[d_str]["mealCount"] += 1
 
         days_count = len(daily_map)

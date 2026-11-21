@@ -76,6 +76,7 @@ export interface FoodItem {
   servingSize: number; // in grams or ml
   servingUnit: string; // g, ml, piece, cup
   calories: number; // kcal
+  nutritionAvailable?: boolean;
   protein: number; // g
   carbohydrates: number; // g
   fat: number; // g

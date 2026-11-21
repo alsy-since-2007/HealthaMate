@@ -151,6 +151,7 @@ def detect_food_pipeline():
     meal_type = "LUNCH"
     day_of_week = None
     save_to_history = True
+    user_confirmed = False
 
     # 1. Parse Input (Multipart File vs JSON Payload)
     if request.is_json:
@@ -159,6 +160,7 @@ def detect_food_pipeline():
         meal_type = body.get("mealType", "LUNCH").upper()
         day_of_week = body.get("dayOfWeek")
         save_to_history = body.get("saveToHistory", True)
+        user_confirmed = body.get("userConfirmed") is True
 
         # Handle Base64 Data URL or raw base64 string
         if image_url and (image_url.startswith("data:image") or (len(image_url) > 200 and not os.path.exists(image_url) and not image_url.startswith("http"))):
@@ -180,6 +182,7 @@ def detect_food_pipeline():
         meal_type = request.form.get("mealType", "LUNCH").upper()
         day_of_week = request.form.get("dayOfWeek")
         save_to_history = request.form.get("saveToHistory", "true").lower() == "true"
+        user_confirmed = request.form.get("userConfirmed", "false").lower() == "true"
         image_url = request.form.get("imageUrl") or request.form.get("image")
 
         file_keys = ["image", "file", "photo", "trayImage"]
@@ -341,6 +344,14 @@ def detect_food_pipeline():
 
             # Proportional nutrition calculation using MAPPED DISH
             item_nutri = NutritionService.calculate_dish_nutrition(mapped_food_name, est_weight)
+            nutrition_source = (
+                "estimated"
+                if item_nutri.get("isEstimated")
+                else "menu_item"
+                if mapping.get("menuMatchFound")
+                else item_nutri.get("nutritionSource", "unavailable")
+            )
+            item_nutri["nutritionSource"] = nutrition_source
             food_item_dict = mapping.get("foodItem").to_dict() if mapping.get("foodItem") else None
             seg_match = next((s for s in segmented_items if s["boxId"] == box_id), None)
 
@@ -349,7 +360,15 @@ def detect_food_pipeline():
                 "foodClass": det.get("foodClass"),
                 "detectedClass": det.get("detectedClass", det.get("foodClass")),
                 "genericClass": det.get("genericClass", det.get("foodClass")),
+                "detectedLabel": det.get("genericClass") or det.get("detectedClass") or det.get("foodClass"),
                 "mappedDish": mapped_food_name,
+                "matchedMenuItem": mapped_food_name if mapping.get("menuMatchFound") else None,
+                "menuItemId": mapping.get("menuItemId"),
+                "menuMatchFound": mapping.get("menuMatchFound", False),
+                "candidateMenuItems": mapping.get("candidateMenuItems", []),
+                "menuContextAvailable": mapping.get("menuContextAvailable", False),
+                "requiresMenuChoice": mapping.get("requiresMenuChoice", False),
+                "userConfirmed": False,
                 "confidence": confidence,
                 "confidencePercentage": confidence_pct,
                 "isCountBased": is_count,
@@ -368,12 +387,19 @@ def detect_food_pipeline():
                 "areaCm2": vol_info.get("areaCm2", 100.0),
                 "volumeCm3": vol_info.get("volumeCm3", 150.0),
                 "mappedFoodItem": food_item_dict,
+                "nutritionAvailable": item_nutri.get("nutritionAvailable", False),
+                "nutritionSource": nutrition_source,
+                "estimatedValuesUsed": item_nutri.get("isEstimated", False),
                 "mappingRationale": mapping.get("rationale"),
                 "calculatedNutrition": item_nutri,
                 "segmentationMask": seg_match,
             }
             detailed_predictions.append(detailed_item)
-            dish_inputs.append({"dishName": mapped_food_name, "weight": est_weight})
+            dish_inputs.append({
+                "dishName": mapped_food_name,
+                "weight": est_weight,
+                "nutritionSource": nutrition_source,
+            })
             dish_categories.append(mapping.get("dishCategory", "Dish"))
 
         tray_nutrition = NutritionService.calculate_tray_nutrition(dish_inputs)
@@ -387,7 +413,7 @@ def detect_food_pipeline():
 
         mapped_dishes = list(dict.fromkeys([p["mappedDish"] for p in detailed_predictions]))
 
-        if user_id:
+        if user_id and tray_nutrition.get("nutritionAvailable", False):
             from services.user_profile_service import UserProfileService
             from services.health_score_engine import HealthScoreEngine
             profile = UserProfileService.get_or_create_profile(user_id)
@@ -439,10 +465,13 @@ def detect_food_pipeline():
                         det_meal = DetectedMeal(
                             meal_history_id=meal_record.id,
                             food_item_id=f_id,
+                            menu_item_id=p.get("menuItemId"),
                             generic_class=p.get("genericClass"),
                             food_name=p.get("mappedDish"),
                             estimated_weight=p.get("estimatedWeight"),
-                            confidence=p.get("confidence", 0.85),
+                            confidence=p.get("confidence") if p.get("confidence") is not None else 0.0,
+                            user_confirmed=user_confirmed,
+                            nutrition_source=p.get("nutritionSource"),
                             is_count_based=p.get("isCountBased", False),
                             piece_count=p.get("pieceCount"),
                             calories=p["calculatedNutrition"]["calories"],
@@ -479,6 +508,7 @@ def detect_food_pipeline():
             for det in raw_detections
         ]
 
+        menu_context_available = bool(MenuMatchingService.get_active_menu())
         response_payload = {
             "success": True,
             # Requested Output Contract: Detected Class, Confidence, Bounding Box
@@ -488,6 +518,10 @@ def detect_food_pipeline():
             # Complete multi-engine ecosystem data:
             "mealType": meal_type,
             "dayOfWeek": day_of_week,
+            "menuContextAvailable": menu_context_available,
+            "menuNotice": None if menu_context_available else (
+                "No active menu found. Using generic food recognition."
+            ),
             "totalNutrition": tray_nutrition,
             "detailedPredictions": detailed_predictions,
             "segmentation": segmented_items,
@@ -508,15 +542,17 @@ def detect_food_pipeline():
             },
         }
 
-        auto_feedback = _capture_feedback_sample(
-            image_path=image_path,
-            image_url=image_url,
-            meal_type=meal_type,
-            day_of_week=day_of_week,
-            detections=formatted_detections,
-            mapped_dishes=mapped_dishes,
-            user_id=user_id,
-        )
+        auto_feedback = None
+        if user_confirmed:
+            auto_feedback = _capture_feedback_sample(
+                image_path=image_path,
+                image_url=image_url,
+                meal_type=meal_type,
+                day_of_week=day_of_week,
+                detections=formatted_detections,
+                mapped_dishes=mapped_dishes,
+                user_id=user_id,
+            )
         if auto_feedback is not None:
             response_payload["feedbackSampleId"] = auto_feedback.id
             response_payload["feedbackCaptured"] = True
