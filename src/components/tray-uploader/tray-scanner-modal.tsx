@@ -39,6 +39,145 @@ interface TrayScannerModalProps {
   onMealLogged?: () => void;
 }
 
+interface TrayNutrition {
+  [key: string]: number | undefined;
+  calories?: number;
+  protein?: number;
+  carbs?: number;
+  carbohydrates?: number;
+  fat?: number;
+  fiber?: number;
+  fibre?: number;
+}
+
+interface TrayFoodPrediction {
+  boxId: string;
+  foodClass?: string;
+  detectedClass?: string;
+  mappedDish?: string;
+  confidence?: number;
+  confidencePercentage?: number;
+  estimatedWeight?: number;
+  calculatedNutrition?: TrayNutrition;
+  mappedFoodItem?: { name?: string };
+  doNotAskUser?: boolean;
+  isPieceBased?: boolean;
+}
+
+interface TrayPredictionData {
+  detailedPredictions: TrayFoodPrediction[];
+  totalNutrition?: TrayNutrition;
+  imageUrl?: string;
+}
+
+type JsonRecord = Record<string, unknown>;
+
+const isRecord = (value: unknown): value is JsonRecord =>
+  typeof value === 'object' && value !== null && !Array.isArray(value);
+
+const getString = (...values: unknown[]): string | undefined =>
+  values.find((value): value is string => typeof value === 'string' && value.trim().length > 0);
+
+const getNumber = (...values: unknown[]): number | undefined => {
+  for (const value of values) {
+    const number = typeof value === 'number' ? value : typeof value === 'string' ? Number(value) : NaN;
+    if (Number.isFinite(number)) return number;
+  }
+  return undefined;
+};
+
+const normalizeNutrition = (value: unknown): TrayNutrition | undefined => {
+  if (!isRecord(value)) return undefined;
+  const nutrition: TrayNutrition = {};
+  for (const key of ['calories', 'protein', 'carbs', 'carbohydrates', 'fat', 'fiber', 'fibre']) {
+    const amount = getNumber(value[key]);
+    if (amount != null) nutrition[key] = amount;
+  }
+  return Object.keys(nutrition).length ? nutrition : undefined;
+};
+
+const normalizePredictionResponse = (response: unknown): TrayPredictionData => {
+  const outer = isRecord(response) ? response : {};
+  const data = isRecord(outer.data) ? outer.data : outer;
+  const detections = Array.isArray(data.detections) ? data.detections : [];
+  const candidateLists = [
+    data.detailedPredictions,
+    data.predictions,
+    data.items,
+    data.detections,
+    data.foods,
+  ];
+  const rawItems = candidateLists.find((items) => Array.isArray(items) && items.length > 0);
+  const list = Array.isArray(rawItems) ? rawItems : [];
+
+  const detailedPredictions = list.map((rawItem, index): TrayFoodPrediction => {
+    const item = isRecord(rawItem) ? rawItem : {};
+    const itemName = typeof rawItem === 'string'
+      ? rawItem
+      : getString(
+          item.mappedDish,
+          item.foodName,
+          item.name,
+          item.label,
+          item.class_name,
+          item.foodClass,
+          item.detectedClass,
+          item.detected_class,
+          item.class
+        );
+    const companion = detections.find((rawDetection) => {
+      if (!isRecord(rawDetection) || !itemName) return false;
+      const detectionName = getString(
+        rawDetection.mappedDish,
+        rawDetection.foodName,
+        rawDetection.name,
+        rawDetection.label,
+        rawDetection.foodClass,
+        rawDetection.detectedClass,
+        rawDetection.detected_class,
+        rawDetection.class
+      );
+      return detectionName?.toLowerCase() === itemName.toLowerCase();
+    });
+    const fallbackDetection = isRecord(detections[index]) ? detections[index] : {};
+    const metadata = isRecord(companion) ? companion : fallbackDetection;
+    const mappedFoodItem = isRecord(item.mappedFoodItem) ? item.mappedFoodItem : undefined;
+    const confidence = getNumber(item.confidence, metadata.confidence);
+    const confidencePercentage = getNumber(
+      item.confidencePercentage,
+      item.confidence_percentage,
+      metadata.confidencePercentage,
+      metadata.confidence_percentage
+    );
+    const confidenceAsFraction = confidence != null && confidence > 1 ? confidence / 100 : confidence;
+    const confidenceAsPercent = confidencePercentage ?? (confidenceAsFraction == null ? undefined : confidenceAsFraction * 100);
+
+    return {
+      boxId: getString(item.boxId, item.id, metadata.boxId, metadata.id) || `food-${index}`,
+      foodClass: getString(item.foodClass, item.detectedClass, item.detected_class, item.class, itemName),
+      detectedClass: getString(item.detectedClass, item.detected_class, metadata.detectedClass, metadata.detected_class),
+      mappedDish: getString(item.mappedDish, item.foodName, item.name, item.label),
+      confidence: confidenceAsFraction,
+      confidencePercentage: confidenceAsPercent,
+      estimatedWeight: getNumber(item.estimatedWeight, item.estimatedPortion, item.portion, item.weight),
+      calculatedNutrition: normalizeNutrition(item.calculatedNutrition ?? item.nutrition ?? item.macros),
+      mappedFoodItem: mappedFoodItem
+        ? { name: getString(mappedFoodItem.name, mappedFoodItem.foodName) }
+        : undefined,
+      doNotAskUser: item.doNotAskUser === true,
+      isPieceBased: item.isPieceBased === true,
+    };
+  });
+
+  return {
+    detailedPredictions,
+    totalNutrition: normalizeNutrition(
+      data.totalNutrition ?? data.nutrition ?? data.macros ?? data.nutritionalProfile
+    ) ?? normalizeNutrition(data),
+    imageUrl: getString(data.imageUrl, data.image_url),
+  };
+};
+
 // Pre-capture 5 mandatory guidance rules
 const PRE_CAPTURE_RULES = [
   {
@@ -81,9 +220,11 @@ export function TrayScannerModal({
   const [selectedMealType, setSelectedMealType] = useState<MealType>('LUNCH');
   const [selectedImage, setSelectedImage] = useState('');
   const [isAnalyzing, setIsAnalyzing] = useState(false);
-  const [predictionData, setPredictionData] = useState<any | null>(null);
+  const [analysisStage, setAnalysisStage] = useState('');
+  const [predictionData, setPredictionData] = useState<TrayPredictionData | null>(null);
   const [weights, setWeights] = useState<Record<string, number>>({});
   const [isSaving, setIsSaving] = useState(false);
+  const analysisRequestId = useRef(0);
 
   // Quality Validation States
   const [qualityError, setQualityError] = useState<string | null>(null);
@@ -187,24 +328,35 @@ export function TrayScannerModal({
     setQualityError(null);
     const reader = new FileReader();
     reader.onload = (event) => {
-      const resUrl = event.target?.result as string;
+      const resUrl = typeof event.target?.result === 'string' ? event.target.result : '';
+      if (!resUrl) {
+        setQualityError('Unable to read the selected image. Please choose another image.');
+        return;
+      }
       setSelectedImage(resUrl);
       setSourceMode('UPLOAD');
       handleAnalyzeTray(resUrl, selectedMealType);
     };
+    reader.onerror = () => setQualityError('Unable to read the selected image. Please choose another image.');
     reader.readAsDataURL(file);
   };
 
-  // Run AI Food Prediction Pipeline
+  // Analyze the selected tray image.
   const handleAnalyzeTray = async (imgUrl = selectedImage, mType = selectedMealType) => {
     if (!imgUrl) {
       setQualityError('Upload a tray image or capture one with your camera first.');
       return;
     }
+    const requestId = ++analysisRequestId.current;
     setIsAnalyzing(true);
+    setAnalysisStage('Analyzing your tray...');
+    setPredictionData(null);
+    setWeights({});
+    setRotiBoxId(null);
+    setRotiCount(null);
     setQualityError(null);
     try {
-      const res = await fetch('/api/predict-food', {
+      const responsePromise = fetch('/api/predict-food', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -216,37 +368,46 @@ export function TrayScannerModal({
           saveToHistory: false
         })
       });
-      const data = await res.json();
-      if (data.success) {
-        setPredictionData(data);
-        const initialWeights: Record<string, number> = {};
-        let foundRotiBoxId: string | null = null;
+      await new Promise((resolve) => setTimeout(resolve, 600));
+      setAnalysisStage('Calculating nutritional profile...');
+      await new Promise((resolve) => setTimeout(resolve, 600));
+      setAnalysisStage('Generating meal insights...');
+      await new Promise((resolve) => setTimeout(resolve, 600));
 
-        data.detailedPredictions.forEach((item: any) => {
-          initialWeights[item.boxId] = item.estimatedWeight;
-          // Step 12: Detect Roti / Bread for Ask Once prompt
-          // Only ask for: Roti, Paratha, Kulcha, Phulka. Never for piece-based items.
-          const nameCheck = `${item.foodClass || ''} ${item.mappedDish || ''} ${item.mappedFoodItem?.name || ''}`.toLowerCase();
-          const isBreadToAsk = ['roti', 'paratha', 'kulcha', 'phulka'].some((b) => nameCheck.includes(b));
-          if (isBreadToAsk && !item.doNotAskUser && !item.isPieceBased) {
-            foundRotiBoxId = item.boxId;
-          }
-        });
-        setWeights(initialWeights);
-
-        if (foundRotiBoxId) {
-          setRotiBoxId(foundRotiBoxId);
-          setRotiCount(null);
-        } else {
-          setRotiBoxId(null);
-          setRotiCount(null);
-        }
+      const res = await responsePromise;
+      const data = await res.json().catch(() => null);
+      if (!res.ok || data?.success === false) {
+        throw new Error(data?.error || data?.message || `Unable to analyze this tray (HTTP ${res.status}).`);
       }
+
+      const parsedData = normalizePredictionResponse(data);
+      if (requestId !== analysisRequestId.current) return;
+      setPredictionData(parsedData);
+      const initialWeights: Record<string, number> = {};
+      let foundRotiBoxId: string | null = null;
+
+      parsedData.detailedPredictions.forEach((item) => {
+        if (typeof item.estimatedWeight === 'number' && Number.isFinite(item.estimatedWeight)) {
+          initialWeights[item.boxId] = item.estimatedWeight;
+        }
+        const nameCheck = `${item.foodClass || ''} ${item.mappedDish || ''} ${item.mappedFoodItem?.name || ''}`.toLowerCase();
+        const isBreadToAsk = ['roti', 'paratha', 'kulcha', 'phulka'].some((bread) => nameCheck.includes(bread));
+        if (isBreadToAsk && !item.doNotAskUser && !item.isPieceBased) {
+          foundRotiBoxId = item.boxId;
+        }
+      });
+      setWeights(initialWeights);
+      setRotiBoxId(foundRotiBoxId);
+      setRotiCount(null);
     } catch (e) {
-      console.error(e);
-      setQualityError('Failed to process food detection. Please check backend connection.');
+      if (requestId !== analysisRequestId.current) return;
+      console.error('[TrayScanner] Analysis failed:', e);
+      setQualityError(e instanceof Error ? e.message : 'Failed to analyze the selected tray image.');
     } finally {
-      setIsAnalyzing(false);
+      if (requestId === analysisRequestId.current) {
+        setIsAnalyzing(false);
+        setAnalysisStage('');
+      }
     }
   };
 
@@ -356,6 +517,33 @@ export function TrayScannerModal({
       setIsSaving(false);
     }
   };
+
+  const getNutritionValue = (...keys: string[]): number | null => {
+    const readValue = (nutrition?: TrayNutrition) => {
+      for (const key of keys) {
+        const value = nutrition?.[key];
+        if (typeof value === 'number' && Number.isFinite(value)) return value;
+      }
+      return null;
+    };
+
+    const fromTotal = readValue(predictionData?.totalNutrition);
+    if (fromTotal != null) return fromTotal;
+
+    const values = predictionData?.detailedPredictions.map((item) => readValue(item.calculatedNutrition)) ?? [];
+    if (!values.length || values.some((value) => value == null)) return null;
+    return values.reduce<number>((sum, value) => sum + (value ?? 0), 0);
+  };
+
+  const estimatedPortion = predictionData?.detailedPredictions.length &&
+    predictionData.detailedPredictions.every((item) =>
+      Number.isFinite(weights[item.boxId] ?? item.estimatedWeight)
+    )
+    ? predictionData.detailedPredictions.reduce(
+        (sum, item) => sum + (weights[item.boxId] ?? item.estimatedWeight ?? 0),
+        0
+      )
+    : null;
 
   if (!isOpen) return null;
 
@@ -564,7 +752,7 @@ export function TrayScannerModal({
                       <div className="absolute inset-0 bg-muted flex flex-col items-center justify-center gap-3">
                         <div className="w-10 h-10 border-2 border-emerald-400 border-t-transparent rounded-full animate-spin" />
                         <span className="text-xs font-mono text-emerald-300">
-                          Executing YOLO FoodNet + Volumetric Depth Analysis...
+                          {analysisStage}
                         </span>
                       </div>
                     )}
@@ -610,20 +798,53 @@ export function TrayScannerModal({
                     <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Detected Foods</span>
                   </div>
 
-                  <div className="space-y-2">
-                    {predictionData.detailedPredictions.map((pred: any) => (
-                      <div key={pred.boxId} className="flex items-center justify-between rounded-xl border border-border bg-muted px-4 py-3">
-                        <span className="text-sm font-semibold text-foreground">
-                          {pred.mappedDish || pred.mappedFoodItem?.name || pred.foodClass}
-                        </span>
-                        <span className="text-xs font-mono font-bold text-emerald-300">
-                          {typeof pred.confidence === 'number'
-                            ? `${Math.round(pred.confidence * 100)}%`
-                            : 'Confidence unavailable'}
-                        </span>
+                  {predictionData.detailedPredictions.length === 0 ? (
+                    <p className="rounded-xl border border-border bg-muted px-4 py-3 text-sm text-muted-foreground">
+                      No food items detected in the tray.
+                    </p>
+                  ) : (
+                    <>
+                      <div className="space-y-2">
+                        {predictionData.detailedPredictions.map((pred) => (
+                          <div key={pred.boxId} className="flex items-center justify-between rounded-xl border border-border bg-muted px-4 py-3">
+                            <span className="text-sm font-semibold text-foreground">
+                              {pred.mappedDish || pred.mappedFoodItem?.name || pred.foodClass || pred.detectedClass || 'Not Available'}
+                            </span>
+                            <span className="text-xs font-mono font-bold text-emerald-300">
+                              {typeof pred.confidencePercentage === 'number'
+                                ? `${Math.round(pred.confidencePercentage)}%`
+                                : typeof pred.confidence === 'number'
+                                  ? `${Math.round(pred.confidence <= 1 ? pred.confidence * 100 : pred.confidence)}%`
+                                  : 'Not Available'}
+                            </span>
+                          </div>
+                        ))}
                       </div>
-                    ))}
-                  </div>
+
+                      <div className="rounded-xl border border-border bg-muted p-4">
+                        <h4 className="mb-3 text-xs font-semibold uppercase tracking-wider text-muted-foreground">Nutrition Summary</h4>
+                        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+                          {[
+                            { label: 'Calories', value: getNutritionValue('calories'), unit: 'kcal' },
+                            { label: 'Protein', value: getNutritionValue('protein'), unit: 'g' },
+                            { label: 'Carbs', value: getNutritionValue('carbs', 'carbohydrates'), unit: 'g' },
+                            { label: 'Fat', value: getNutritionValue('fat'), unit: 'g' },
+                            { label: 'Fibre', value: getNutritionValue('fiber', 'fibre'), unit: 'g' },
+                            { label: 'Estimated Portion', value: estimatedPortion, unit: 'g' },
+                          ].map((item) => (
+                            <div key={item.label} className="rounded-lg border border-border bg-card px-3 py-2">
+                              <span className="block text-[10px] uppercase tracking-wide text-muted-foreground">{item.label}</span>
+                              <span className="mt-1 block text-sm font-bold text-foreground">
+                                {item.value == null
+                                  ? 'Not Available'
+                                  : `${item.label === 'Calories' ? Math.round(item.value) : Math.round(item.value * 10) / 10} ${item.unit}`}
+                              </span>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    </>
+                  )}
                 </div>
               )}
           </>

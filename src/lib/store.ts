@@ -252,7 +252,7 @@ export const useAppStore = create<AppState>((set) => ({
   consent: defaultConsent,
   setConsent: (consent) => set({ consent }),
 
-  unreadNotifications: 3,
+  unreadNotifications: 0,
   decrementUnread: () =>
     set((state) => ({ unreadNotifications: Math.max(0, state.unreadNotifications - 1) })),
   setUnreadNotifications: (unreadNotifications) => set({ unreadNotifications })

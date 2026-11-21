@@ -45,12 +45,6 @@ export function Navbar({
     }
   };
 
-  const notificationsList = [
-    { id: '1', title: 'Protein Target Check', msg: 'Paneer Amritsari & Dal available at dinner to reach your 148g goal.', time: '10m ago' },
-    { id: '2', title: 'Hydration Pace', msg: '950 ml remaining to achieve your 3.2L target before sleep.', time: '1h ago' },
-    { id: '3', title: 'Weekly Nutrition Score', msg: 'Your Nutrition Score increased from 76 to 84 this week.', time: '3h ago' }
-  ];
-
   return (
     <header className="sticky top-0 z-30 w-full border-b border-border bg-card/85 backdrop-blur-md">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
@@ -84,14 +78,6 @@ export function Navbar({
               </span>
             </div>
           </div>
-        </div>
-
-        {/* Center: Live Mess Window Indicator */}
-        <div className="hidden lg:flex items-center gap-2 px-3 py-1.5 rounded-full bg-muted border border-border text-xs font-mono text-theme-secondary">
-          <div className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
-          <span>Monday Lunch Window</span>
-          <span className="text-gray-500">&bull;</span>
-          <span className="text-emerald-400">12:30 - 14:30</span>
         </div>
 
         {/* Right Action Controls */}
@@ -137,15 +123,7 @@ export function Navbar({
                 </div>
 
                 <div className="space-y-2.5">
-                  {notificationsList.map((n) => (
-                    <div key={n.id} className="p-2.5 rounded-xl bg-muted border border-border space-y-1">
-                      <div className="flex justify-between items-center">
-                        <span className="font-semibold text-foreground">{n.title}</span>
-                        <span className="text-[10px] text-gray-500 font-mono">{n.time}</span>
-                      </div>
-                      <p className="text-[11px] text-theme-secondary">{n.msg}</p>
-                    </div>
-                  ))}
+                  <p className="py-3 text-center text-muted-foreground">No notifications available.</p>
                 </div>
               </div>
             )}

@@ -70,11 +70,11 @@ export function ProfileEditor() {
 
   // Form State
   const [age, setAge] = useState(profile?.age ?? 0);
-  const [gender, setGender] = useState<Gender>(profile?.gender ?? 'OTHER');
+  const [gender, setGender] = useState<Gender | ''>(profile?.gender ?? '');
   const [height, setHeight] = useState(profile?.height ?? 0);
   const [weight, setWeight] = useState(profile?.weight ?? 0);
-  const [activityLevel, setActivityLevel] = useState<ActivityLevel>(profile?.activityLevel ?? 'SEDENTARY');
-  const [goalType, setGoalType] = useState<GoalType>(profile?.goalType ?? 'WEIGHT_LOSS');
+  const [activityLevel, setActivityLevel] = useState<ActivityLevel | ''>(profile?.activityLevel ?? '');
+  const [goalType, setGoalType] = useState<GoalType | ''>(profile?.goalType ?? '');
   const [dietPreference, setDietPreference] = useState<DietPreference | ''>(profile?.dietPreference ?? '');
   const [religiousPreference, setReligiousPreference] = useState(profile?.religiousPreference ?? '');
 
@@ -148,17 +148,19 @@ export function ProfileEditor() {
   }
 
   // Instant Live Recalculation for interactive preview
-  const liveMetrics = calculateHealthMetrics({
-    age,
-    gender,
-    height,
-    weight,
-    activityLevel,
-    goalType,
-  });
+  const hasCompleteInputs =
+    Number.isFinite(age) && age > 0 &&
+    Number.isFinite(height) && height > 0 &&
+    Number.isFinite(weight) && weight > 0 &&
+    gender !== '' &&
+    activityLevel !== '' &&
+    goalType !== '';
+  const liveMetrics = hasCompleteInputs
+    ? calculateHealthMetrics({ age, gender, height, weight, activityLevel, goalType })
+    : null;
 
-  const isMinor = age < 18;
-  const isUnderweight = liveMetrics.bmi < 18.5;
+  const isMinor = age > 0 && age < 18;
+  const isUnderweight = liveMetrics != null && liveMetrics.bmi < 18.5;
   const isUnderweightAttemptingDeficit = isUnderweight && (goalType === 'FAT_LOSS' || goalType === 'WEIGHT_LOSS');
 
   const handleToggleCondition = (cond: string) => {
@@ -207,6 +209,11 @@ export function ProfileEditor() {
   };
 
   const handleSaveProfile = async () => {
+    if (!hasCompleteInputs || !liveMetrics) {
+      setErrorMessage('Enter your age, gender, height, weight, activity level, and goal before saving your health profile.');
+      return;
+    }
+
     if (isMinor) {
       setErrorMessage(
         'HealthMate is designed for adults aged 18 and older. As a minor, your nutritional requirements during growth phases require personalized medical supervision.'
@@ -293,7 +300,7 @@ export function ProfileEditor() {
         </div>
       )}
 
-      {isUnderweightAttemptingDeficit && (
+      {liveMetrics && isUnderweightAttemptingDeficit && (
         <div className="p-4 rounded-xl bg-amber-950/40 border border-amber-500/40 flex items-start gap-3">
           <AlertCircle className="w-5 h-5 text-amber-400 flex-shrink-0 mt-0.5" />
           <div className="text-xs">
@@ -355,40 +362,46 @@ export function ProfileEditor() {
         <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-6 gap-3 text-xs font-mono">
           <div className="p-3 rounded-xl bg-muted border border-border">
             <span className="text-muted-foreground text-[10px] block">BMI Index</span>
-            <span className="text-lg font-bold text-foreground block mt-0.5">{liveMetrics.bmi}</span>
+            <span className="text-lg font-bold text-foreground block mt-0.5">{liveMetrics?.bmi ?? 'Not Available'}</span>
             <span className={`text-[10px] font-bold ${isUnderweight ? 'text-amber-400' : 'text-emerald-400'}`}>
-              {liveMetrics.bmiCategory}
+              {liveMetrics?.bmiCategory ?? 'Not Available'}
             </span>
           </div>
 
           <div className="p-3 rounded-xl bg-muted border border-border">
             <span className="text-muted-foreground text-[10px] block">Basal BMR</span>
-            <span className="text-lg font-bold text-foreground block mt-0.5">{liveMetrics.bmr}</span>
+            <span className="text-lg font-bold text-foreground block mt-0.5">{liveMetrics?.bmr ?? 'Not Available'}</span>
             <span className="text-[10px] text-gray-500">kcal/day</span>
           </div>
 
           <div className="p-3 rounded-xl bg-muted border border-border">
             <span className="text-muted-foreground text-[10px] block">Active TDEE</span>
-            <span className="text-lg font-bold text-foreground block mt-0.5">{liveMetrics.tdee}</span>
+            <span className="text-lg font-bold text-foreground block mt-0.5">{liveMetrics?.tdee ?? 'Not Available'}</span>
             <span className="text-[10px] text-gray-500">kcal/day</span>
           </div>
 
           <div className="p-3 rounded-xl bg-muted border border-emerald-500/30">
             <span className="text-emerald-400 text-[10px] block font-bold">Target Calories</span>
-            <span className="text-lg font-bold text-emerald-300 block mt-0.5">{liveMetrics.targetCalories}</span>
+            <span className="text-lg font-bold text-emerald-300 block mt-0.5">{liveMetrics?.targetCalories ?? 'Not Available'}</span>
             <span className="text-[10px] text-emerald-500/80">kcal goal</span>
           </div>
 
           <div className="p-3 rounded-xl bg-muted border border-border">
             <span className="text-muted-foreground text-[10px] block">Protein Target</span>
-            <span className="text-lg font-bold text-emerald-400 block mt-0.5">{liveMetrics.targetProtein}g</span>
+            <span className="text-lg font-bold text-emerald-400 block mt-0.5">
+              {liveMetrics ? `${liveMetrics.targetProtein}g` : 'Not Available'}
+            </span>
             <span className="text-[10px] text-gray-500">2.0g/kg</span>
           </div>
 
           <div className="p-3 rounded-xl bg-muted border border-border">
             <span className="text-muted-foreground text-[10px] block">Carbs & Fat</span>
-            <span className="text-sm font-bold text-foreground block mt-1">{liveMetrics.targetCarbs}g C &bull; {liveMetrics.targetFat}g F</span>
-            <span className="text-[10px] text-teal-400">{liveMetrics.targetFiber}g Fibre</span>
+            <span className="text-sm font-bold text-foreground block mt-1">
+              {liveMetrics ? `${liveMetrics.targetCarbs}g C / ${liveMetrics.targetFat}g F` : 'Not Available'}
+            </span>
+            <span className="text-[10px] text-teal-400">
+              {liveMetrics ? `${liveMetrics.targetFiber}g Fibre` : 'Not Available'}
+            </span>
           </div>
         </div>
       </div>
@@ -424,9 +437,10 @@ export function ProfileEditor() {
               <label className="text-theme-secondary font-semibold block mb-1">Gender</label>
               <select
                 value={gender}
-                onChange={(e) => setGender(e.target.value as Gender)}
+                onChange={(e) => setGender(e.target.value as Gender | '')}
                 className="w-full bg-muted border border-border rounded-xl px-3 py-2 text-foreground focus:border-emerald-500 focus:outline-none"
               >
+                <option value="" className="bg-card">Select gender</option>
                 <option value="MALE" className="bg-card">Male</option>
                 <option value="FEMALE" className="bg-card">Female</option>
                 <option value="OTHER" className="bg-card">Other</option>
@@ -472,9 +486,10 @@ export function ProfileEditor() {
               <label className="text-theme-secondary font-semibold block mb-1">Primary Goal</label>
               <select
                 value={goalType}
-                onChange={(e) => setGoalType(e.target.value as GoalType)}
+                onChange={(e) => setGoalType(e.target.value as GoalType | '')}
                 className="w-full bg-muted border border-border rounded-xl px-3 py-2 text-foreground focus:border-emerald-500 focus:outline-none"
               >
+                <option value="" className="bg-card">Select a goal</option>
                 <option value="FAT_LOSS" className="bg-card">Fat Loss (High Protein)</option>
                 <option value="WEIGHT_LOSS" className="bg-card">Weight Loss (-500 kcal)</option>
                 <option value="MUSCLE_GAIN" className="bg-card">Muscle Hypertrophy (+350 kcal)</option>
@@ -486,9 +501,10 @@ export function ProfileEditor() {
               <label className="text-theme-secondary font-semibold block mb-1">Activity Multiplier</label>
               <select
                 value={activityLevel}
-                onChange={(e) => setActivityLevel(e.target.value as ActivityLevel)}
+                onChange={(e) => setActivityLevel(e.target.value as ActivityLevel | '')}
                 className="w-full bg-muted border border-border rounded-xl px-3 py-2 text-foreground focus:border-emerald-500 focus:outline-none"
               >
+                <option value="" className="bg-card">Select activity level</option>
                 <option value="SEDENTARY" className="bg-card">Sedentary (1.2x - Mostly study)</option>
                 <option value="LIGHTLY_ACTIVE" className="bg-card">Lightly Active (1.375x - Walks)</option>
                 <option value="MODERATELY_ACTIVE" className="bg-card">Moderately Active (1.55x - Gym/Sports 3-5d)</option>

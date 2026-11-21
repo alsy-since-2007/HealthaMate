@@ -15,7 +15,8 @@ import { HydrationTracker } from '@/components/widgets/hydration-tracker';
 import { TodaysMenuWidget } from '@/components/widgets/todays-menu-widget';
 import { RecommendationCard } from '@/components/widgets/recommendation-card';
 import { InsightsFeed } from '@/components/widgets/insights-feed';
-import { MealUploadRecord, Profile, RecommendationItem } from '@/lib/types';
+import { ActivityLevel, Gender, GoalType, MealUploadRecord, Profile, RecommendationItem } from '@/lib/types';
+import { calculateHealthMetrics } from '@/lib/health-engine';
 import { ProfileService } from '@/services/profile.service';
 import { HealthService, HealthScoreData } from '@/services/health.service';
 import { RecommendationService } from '@/services/recommendation.service';
@@ -25,6 +26,27 @@ interface StudentDashboardProps {
   onScanClick: () => void;
   onNavigateTab: (tab: string) => void;
   mealHistory?: MealUploadRecord[];
+}
+
+function hasRequiredHealthData(
+  profile: Profile | null | undefined
+): profile is Profile & {
+  age: number;
+  gender: Gender;
+  height: number;
+  weight: number;
+  activityLevel: ActivityLevel;
+  goalType: GoalType;
+} {
+  return Boolean(
+    profile &&
+    profile.age != null && Number.isFinite(profile.age) && profile.age > 0 &&
+    profile.gender &&
+    profile.height != null && Number.isFinite(profile.height) && profile.height > 0 &&
+    profile.weight != null && Number.isFinite(profile.weight) && profile.weight > 0 &&
+    profile.activityLevel &&
+    profile.goalType
+  );
 }
 
 export function StudentDashboard({
@@ -108,6 +130,9 @@ export function StudentDashboard({
 
   const profile = liveProfile || currentUser?.profile;
   const effectiveMeals = propMealHistory && propMealHistory.length > 0 ? propMealHistory : recentMeals;
+  const calculatedMetrics = hasRequiredHealthData(profile)
+    ? calculateHealthMetrics(profile)
+    : null;
 
   // Time-based greeting
   const getGreeting = () => {
@@ -138,10 +163,10 @@ export function StudentDashboard({
         <p className="mt-2 text-sm text-muted-foreground">Complete onboarding to calculate and view your health metrics.</p>
         <div className="mt-6 grid gap-3 text-left sm:grid-cols-2">
           {[
-            { label: 'BMI', value: 'Not available' },
-            { label: 'Nutrition Score', value: 'Complete onboarding' },
-            { label: 'Health Score', value: 'Complete onboarding' },
-            { label: 'TDEE', value: 'Complete onboarding' },
+            { label: 'BMI', value: 'Not Available' },
+            { label: 'Nutrition Score', value: 'Not Available' },
+            { label: 'Health Score', value: 'Not Available' },
+            { label: 'TDEE', value: 'Not Available' },
           ].map((item) => (
             <div key={item.label} className="rounded-xl border border-border bg-muted p-4">
               <p className="text-xs uppercase tracking-wide text-muted-foreground">{item.label}</p>
@@ -197,22 +222,22 @@ export function StudentDashboard({
       {/* 4 Primary KPI Widgets Grid */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         {/* Health Score */}
-        {healthScoreData?.overallScore != null || profile.healthScore != null ? (
+        {calculatedMetrics ? (
           <HealthScoreRing
-            score={healthScoreData?.overallScore ?? profile.healthScore!}
+            score={healthScoreData?.overallScore ?? calculatedMetrics.healthScore}
             title="Health Score"
-            subtitle="Calculated from your completed profile"
+            subtitle="Calculated from your profile"
             colorScheme="emerald"
           />
         ) : (
           <div className="rounded-2xl border border-border bg-muted p-5">
             <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Health Score</p>
-            <p className="mt-4 text-lg font-semibold text-foreground">Not available</p>
+            <p className="mt-4 text-lg font-semibold text-foreground">Not Available</p>
           </div>
         )}
 
         {/* Nutrition Score */}
-        {healthScoreData?.subScores?.macroBalance != null || profile.nutritionScore != null ? (
+        {calculatedMetrics && (healthScoreData?.subScores?.macroBalance != null || profile.nutritionScore != null) ? (
           <HealthScoreRing
             score={healthScoreData?.subScores?.macroBalance ?? profile.nutritionScore!}
             title="Nutrition Score"
@@ -222,7 +247,7 @@ export function StudentDashboard({
         ) : (
           <div className="rounded-2xl border border-border bg-muted p-5">
             <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Nutrition Score</p>
-            <p className="mt-4 text-lg font-semibold text-foreground">Not available</p>
+            <p className="mt-4 text-lg font-semibold text-foreground">Not Available</p>
           </div>
         )}
 
@@ -234,20 +259,20 @@ export function StudentDashboard({
               Body Mass Index
             </span>
             <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-emerald-950 border border-emerald-500/30 text-emerald-300 font-bold">
-              {profile.bmiCategory || 'Not available'}
+              {calculatedMetrics?.bmiCategory ?? 'Not Available'}
             </span>
           </div>
 
           <div className="flex items-baseline gap-2">
             <span className="text-3xl font-extrabold text-foreground tracking-tight">
-              {profile.bmi ?? 'Not available'}
+              {calculatedMetrics?.bmi ?? 'Not Available'}
             </span>
             <span className="text-xs text-muted-foreground font-mono">kg/m&sup2;</span>
           </div>
 
           <div className="text-[11px] text-muted-foreground flex items-center justify-between font-mono pt-1 border-t border-border">
-            <span>Height: {profile.height ?? 'Not available'} cm</span>
-            <span>Weight: {profile.weight ?? 'Not available'} kg</span>
+            <span>Height: {profile.height != null && profile.height > 0 ? profile.height : 'Not Available'} cm</span>
+            <span>Weight: {profile.weight != null && profile.weight > 0 ? profile.weight : 'Not Available'} kg</span>
           </div>
         </div>
 
@@ -264,18 +289,18 @@ export function StudentDashboard({
           <div>
             <div className="flex items-baseline gap-1.5">
               <span className="text-2xl font-extrabold text-foreground tracking-tight">
-                {profile.tdee ?? 'Not available'}
+                {calculatedMetrics?.tdee ?? 'Not Available'}
               </span>
               <span className="text-xs text-muted-foreground font-mono">kcal TDEE</span>
             </div>
             <span className="text-xs text-emerald-400 font-mono block mt-0.5">
-              Base BMR: {profile.bmr ?? 'Not available'} kcal
+              Base BMR: {calculatedMetrics?.bmr ?? 'Not Available'} kcal
             </span>
           </div>
 
           <div className="text-[11px] text-muted-foreground font-mono pt-1 border-t border-border flex justify-between">
             <span>Goal: {profile.goalType?.replace('_', ' ') || 'Not set'}</span>
-            <span className="text-emerald-400 font-semibold">{profile.targetCalories ?? 'Not available'} kcal</span>
+            <span className="text-emerald-400 font-semibold">{calculatedMetrics?.targetCalories ?? 'Not Available'} kcal</span>
           </div>
         </div>
       </div>
@@ -307,15 +332,15 @@ export function StudentDashboard({
           {/* Macronutrient Tracking Card */}
           <MacroCard
             caloriesConsumed={todayConsumed.calories}
-            caloriesTarget={profile.targetCalories ?? 0}
+            caloriesTarget={calculatedMetrics?.targetCalories ?? null}
             proteinConsumed={todayConsumed.protein}
-            proteinTarget={profile.targetProtein ?? 0}
+            proteinTarget={calculatedMetrics?.targetProtein ?? null}
             carbsConsumed={todayConsumed.carbs}
-            carbsTarget={profile.targetCarbs ?? 0}
+            carbsTarget={calculatedMetrics?.targetCarbs ?? null}
             fatConsumed={todayConsumed.fat}
-            fatTarget={profile.targetFat ?? 0}
+            fatTarget={calculatedMetrics?.targetFat ?? null}
             fiberConsumed={todayConsumed.fiber}
-            fiberTarget={profile.targetFiber ?? 0}
+            fiberTarget={calculatedMetrics?.targetFiber ?? null}
           />
 
           {/* Today's Live Mess Schedule Widget */}

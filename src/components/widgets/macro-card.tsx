@@ -6,15 +6,15 @@ import { Flame, Beef, Wheat, Droplets, Leaf } from 'lucide-react';
 
 interface MacroCardProps {
   caloriesConsumed: number;
-  caloriesTarget: number;
+  caloriesTarget: number | null;
   proteinConsumed: number;
-  proteinTarget: number;
+  proteinTarget: number | null;
   carbsConsumed: number;
-  carbsTarget: number;
+  carbsTarget: number | null;
   fatConsumed: number;
-  fatTarget: number;
+  fatTarget: number | null;
   fiberConsumed: number;
-  fiberTarget: number;
+  fiberTarget: number | null;
 }
 
 export function MacroCard({
@@ -29,8 +29,11 @@ export function MacroCard({
   fiberConsumed,
   fiberTarget
 }: MacroCardProps) {
-  const calPercent = Math.min(100, Math.round((caloriesConsumed / (caloriesTarget || 1)) * 100));
-  const remainingCals = Math.max(0, caloriesTarget - caloriesConsumed);
+  const hasCalorieTarget = caloriesTarget != null && caloriesTarget > 0;
+  const calPercent = hasCalorieTarget
+    ? Math.min(100, Math.round((caloriesConsumed / caloriesTarget) * 100))
+    : null;
+  const remainingCals = hasCalorieTarget ? Math.max(0, caloriesTarget - caloriesConsumed) : null;
 
   const macros = [
     {
@@ -96,7 +99,7 @@ export function MacroCard({
                 {Math.round(caloriesConsumed).toLocaleString()}
               </span>
               <span className="text-sm text-muted-foreground font-mono">
-                / {Math.round(caloriesTarget).toLocaleString()} kcal
+                    / {hasCalorieTarget ? `${Math.round(caloriesTarget).toLocaleString()} kcal` : 'Not Available'}
               </span>
             </div>
           </div>
@@ -104,10 +107,14 @@ export function MacroCard({
 
         <div className="sm:text-right">
           <span className="text-xs text-emerald-400 font-mono font-medium block">
-            {remainingCals > 0 ? `${Math.round(remainingCals)} kcal remaining` : 'Target reached'}
+            {remainingCals == null
+              ? 'Target Not Available'
+              : remainingCals > 0
+                ? `${Math.round(remainingCals)} kcal remaining`
+                : 'Target reached'}
           </span>
           <span className="text-xs text-muted-foreground block mt-0.5">
-            {calPercent}% of daily budget
+            {calPercent == null ? 'Not Available' : `${calPercent}% of daily budget`}
           </span>
         </div>
       </div>
@@ -116,7 +123,7 @@ export function MacroCard({
       <div className="w-full bg-muted h-2.5 rounded-full overflow-hidden">
         <motion.div
           initial={{ width: 0 }}
-          animate={{ width: `${calPercent}%` }}
+          animate={{ width: `${calPercent ?? 0}%` }}
           transition={{ duration: 1, ease: [0.16, 1, 0.3, 1] }}
           className="h-full bg-gradient-to-r from-emerald-500 via-teal-400 to-sky-400 rounded-full"
         />
@@ -125,7 +132,10 @@ export function MacroCard({
       {/* 4 Macro Bars Grid */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3.5">
         {macros.map((macro) => {
-          const percent = Math.min(100, Math.round((macro.consumed / (macro.target || 1)) * 100));
+          const hasTarget = macro.target != null && macro.target > 0;
+          const percent = hasTarget
+            ? Math.min(100, Math.round((macro.consumed / (macro.target ?? 1)) * 100))
+            : null;
           const Icon = macro.icon;
 
           return (
@@ -139,7 +149,7 @@ export function MacroCard({
                   {macro.name}
                 </span>
                 <span className="text-[11px] font-mono text-muted-foreground">
-                  {percent}%
+                  {percent == null ? 'Not Available' : `${percent}%`}
                 </span>
               </div>
 
@@ -148,14 +158,14 @@ export function MacroCard({
                   {Math.round(macro.consumed)}
                 </span>
                 <span className="text-xs text-muted-foreground ml-1">
-                  /{macro.target}{macro.unit}
+                  /{macro.target == null ? 'Not Available' : `${macro.target}${macro.unit}`}
                 </span>
               </div>
 
               <div className="w-full bg-muted h-1.5 rounded-full overflow-hidden">
                 <motion.div
                   initial={{ width: 0 }}
-                  animate={{ width: `${percent}%` }}
+                  animate={{ width: `${percent ?? 0}%` }}
                   transition={{ duration: 0.8, ease: 'easeOut' }}
                   className={`h-full ${macro.color} rounded-full`}
                 />

@@ -26,6 +26,20 @@ export interface HealthEngineOutput {
 export function calculateHealthMetrics(input: HealthEngineInput): HealthEngineOutput {
   const { age, gender, height, weight, activityLevel, goalType } = input;
 
+  if (
+    !Number.isFinite(age) || age <= 0 ||
+    !Number.isFinite(height) || height <= 0 ||
+    !Number.isFinite(weight) || weight <= 0
+  ) {
+    throw new Error('Age, height, and weight must be valid positive numbers.');
+  }
+  if (!['MALE', 'FEMALE', 'OTHER'].includes(gender)) {
+    throw new Error('A valid gender is required to calculate health metrics.');
+  }
+  if (!['WEIGHT_LOSS', 'WEIGHT_GAIN', 'FAT_LOSS', 'MUSCLE_GAIN'].includes(goalType)) {
+    throw new Error('A valid goal is required to calculate health metrics.');
+  }
+
   // 1. BMI calculation
   const heightInMeters = height / 100;
   const bmiRaw = weight / (heightInMeters * heightInMeters);
@@ -56,7 +70,10 @@ export function calculateHealthMetrics(input: HealthEngineInput): HealthEngineOu
     VERY_ACTIVE: 1.725,
     EXTREMELY_ACTIVE: 1.9,
   };
-  const multiplier = activityMultipliers[activityLevel] || 1.55;
+  const multiplier = activityMultipliers[activityLevel];
+  if (multiplier == null) {
+    throw new Error('A valid activity level is required to calculate health metrics.');
+  }
   const tdee = Math.round(bmr * multiplier);
 
   // 4. Target Calories based on Goal
