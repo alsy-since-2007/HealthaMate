@@ -1,0 +1,126 @@
+{
+  "planHash": "a06f455e6810986d7808023f024ec900a3a950ace03f059aed35b36703485531",
+  "phase": "standalone",
+  "recordedAtUtc": "2026-11-22T05:38:00.6816223Z",
+  "retryCount": 0,
+  "resetBaseline": false,
+  "complete": true,
+  "result": {
+    "setupSucceeded": true,
+    "setupDurationMs": 0,
+    "setupFailureOutput": null,
+    "assertions": [
+      {
+        "name": "typescript-typecheck",
+        "kind": "process",
+        "verificationMethod": "exit-code",
+        "passed": true,
+        "timedOut": false,
+        "skipped": false,
+        "skippedReason": null,
+        "exitCode": 0,
+        "outputSample": "",
+        "durationMs": 8844
+      },
+      {
+        "name": "tests-pass",
+        "kind": "process",
+        "verificationMethod": "test-results",
+        "passed": true,
+        "timedOut": false,
+        "skipped": false,
+        "skippedReason": null,
+        "exitCode": 0,
+        "outputSample": "\r\n\u003E healthmate@1.0.0 test\r\n\u003E vitest run\r\n\r\n\r\n\u001B[1m\u001B[46m RUN \u001B[49m\u001B[22m \u001B[36mv3.2.7 \u001B[39m\u001B[90mC:/Users/A L SRI YADAV/Desktop/Projects/HealthMate\u001B[39m\r\n\r\n \u001B[32m\u2713\u001B[39m src/services/profile.service.test.ts \u001B[2m(\u001B[22m\u001B[2m3 tests\u001B[22m\u001B[2m)\u001B[22m\u001B[32m 16\u001B[2mms\u001B[22m\u001B[39m\r\n\r\n\u001B[2m Test Files \u001B[22m \u001B[1m\u001B[32m1 passed\u001B[39m\u001B[22m\u001B[90m (1)\u001B[39m\r\n\u001B[2m      Tests \u001B[22m \u001B[1m\u001B[32m3 passed\u001B[39m\u001B[22m\u001B[90m (3)\u001B[39m\r\n\u001B[2m   Start at \u001B[22m 11:05:58\r\n\u001B[2m   Duration \u001B[22m 1.83s\u001B[2m (transform 175ms, setup 0ms, collect 777ms, tests 16ms, environment 0ms, prepare 292ms)\u001B[22m\r\n\r\n",
+        "durationMs": 5631,
+        "testResults": {
+          "testFramework": "vitest",
+          "runnerDetectedFrom": "package_json",
+          "testsTotal": 3,
+          "testsPassed": 3,
+          "testsFailed": 0,
+          "testsSkipped": 0,
+          "parseFailed": false
+        }
+      },
+      {
+        "name": "production-build",
+        "kind": "process",
+        "verificationMethod": "exit-code",
+        "passed": true,
+        "timedOut": false,
+        "skipped": false,
+        "skippedReason": null,
+        "exitCode": 0,
+        "outputSample": "\r\n\u003E healthmate@1.0.0 build\r\n\u003E next build\r\n\r\n   \u25B2 Next.js 15.5.28\r\n   - Environments: .env\r\n\r\n   Creating an optimized production build ...\r\n \u2713 Compiled successfully in 45s\r\n   Skipping linting\r\n   Checking validity of types ...\r\n   Collecting page data ...\r\n   Generating static pages (0/15) ...\r\n   Generating static pages (3/15) \r\n   Generating static pages (7/15) \r\n   Generating static pages (11/15) \r\n \u2713 Generating static pages (15/15)\r\n   Finalizing page optimization ...\r\n   Collecting build traces ...\r\n\r\nRoute (app)                                 Size  First Load JS\r\n\u250C \u25CB /                                     490 kB         593 kB\r\n\u251C \u25CB /_not-found                            997 B         104 kB\r\n\u251C \u0192 /api/admin/audit-logs                  151 B         103 kB\r\n\u251C \u0192 /api/admin/stats                       151 B         103 kB\r\n\u251C \u0192 /api/consent                           151 B         103 kB\r\n\u251C \u0192 /api/foods                             151 B         103 kB\r\n\u251C \u0192 /api/meals                             151 B         103 kB\r\n\u251C \u0192 /api/menu                              151 B         103 kB\r\n\u251C \u0192 /api/menu/bulk-upload                  151 B         103 kB\r\n\u251C \u0192 /api/menu/items/[itemId]               151 B         103 kB\r\n\u251C \u0192 /api/predict-food                      151 B         103 kB\r\n\u251C \u0192 /api/profile                           151 B         103 kB\r\n\u2514 \u0192 /api/recommendations                   151 B         103 kB\r\n\u002B First Load JS shared by all             103 kB\r\n  \u251C chunks/255-51cc180f6c33fa39.js       46.3 kB\r\n  \u251C chunks/4bd1b696-409494caf8c83275.js  54.2 kB\r\n  \u2514 other shared chunks (total)          2.04 kB\r\n\r\n\r\n\u25CB  (Static)   prerendered as static content\r\n\u0192  (Dynamic)  server-rendered on demand\r\n\r\n",
+        "durationMs": 100579
+      },
+      {
+        "name": "profile-proxy-requires-authentication",
+        "kind": "http-probe",
+        "verificationMethod": "http-status",
+        "passed": true,
+        "timedOut": false,
+        "skipped": false,
+        "skippedReason": null,
+        "exitCode": null,
+        "outputSample": "HTTP 401\n{\u0022success\u0022:false,\u0022error\u0022:\u0022Authentication required\u0022}\n--- server output ---\n\r\n\u003E healthmate@1.0.0 dev\r\n\u003E next dev --port 3100\r\n\r\n   \u25B2 Next.js 15.5.28\r\n   - Local:        http://localhost:3100\r\n   - Network:      http://192.168.56.1:3100\r\n   - Environments: .env\r\n\r\n \u2713 Starting...\r\n \u2713 Ready in 7.6s\r\n \u25CB Compiling /api/profile ...\r\n \u2713 Compiled /api/profile in 3.7s (313 modules)\r\n GET /api/profile 401 in 1791ms\r\n",
+        "durationMs": 18746
+      }
+    ],
+    "executions": [
+      {
+        "source": "typescript-typecheck",
+        "resolvedExecutable": "C:\\Program Files\\nodejs\\npx.CMD",
+        "args": [
+          "tsc",
+          "--noEmit"
+        ],
+        "cwd": "C:\\Users\\A L SRI YADAV\\Desktop\\Projects\\HealthMate",
+        "env": {},
+        "prependPath": [],
+        "platform": "win32"
+      },
+      {
+        "source": "tests-pass",
+        "resolvedExecutable": "C:\\Program Files\\nodejs\\npm.CMD",
+        "args": [
+          "test"
+        ],
+        "cwd": "C:\\Users\\A L SRI YADAV\\Desktop\\Projects\\HealthMate",
+        "env": {},
+        "prependPath": [],
+        "platform": "win32"
+      },
+      {
+        "source": "production-build",
+        "resolvedExecutable": "C:\\Program Files\\nodejs\\npm.CMD",
+        "args": [
+          "run",
+          "build"
+        ],
+        "cwd": "C:\\Users\\A L SRI YADAV\\Desktop\\Projects\\HealthMate",
+        "env": {},
+        "prependPath": [],
+        "platform": "win32"
+      },
+      {
+        "source": "profile-proxy-requires-authentication",
+        "resolvedExecutable": "C:\\Program Files\\nodejs\\npm.CMD",
+        "args": [
+          "run",
+          "dev",
+          "--",
+          "--port",
+          "3100"
+        ],
+        "cwd": "C:\\Users\\A L SRI YADAV\\Desktop\\Projects\\HealthMate",
+        "env": {
+          "NEXT_PUBLIC_API_URL": "http://localhost:5000"
+        },
+        "prependPath": [],
+        "platform": "win32"
+      }
+    ]
+  }
+}

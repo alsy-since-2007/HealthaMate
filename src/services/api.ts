@@ -19,10 +19,12 @@ class ApiClient {
       (config) => {
         if (typeof window !== 'undefined') {
           const token = localStorage.getItem('healthmate_token');
-          if (token && config.headers) {
-            config.headers.Authorization = `Bearer ${token}`;
-          } else if (config.headers) {
-            delete config.headers.Authorization;
+          if (config.headers && !config.headers.get('Authorization')) {
+            if (token) {
+              config.headers.set('Authorization', `Bearer ${token}`);
+            } else {
+              config.headers.delete('Authorization');
+            }
           }
         }
         return config;

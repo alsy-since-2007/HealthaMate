@@ -102,6 +102,7 @@ export function ProfileEditor() {
   // Hydrate initial state from backend on mount
   useEffect(() => {
     let isMounted = true;
+    setErrorMessage(null);
     ProfileService.getProfile()
       .then((data) => {
         if (isMounted && data.success && data.profile) {
@@ -131,6 +132,9 @@ export function ProfileEditor() {
       })
       .catch((err) => {
         console.warn('[ProfileEditor] Failed to fetch live profile from backend:', err);
+        if (isMounted) {
+          setErrorMessage(err instanceof Error ? err.message : 'Unable to load your profile.');
+        }
       });
 
     return () => {
@@ -141,6 +145,11 @@ export function ProfileEditor() {
   if (!profile?.onboardingComplete) {
     return (
       <section className="rounded-2xl border border-border bg-card p-8 text-center">
+        {errorMessage && (
+          <p role="alert" className="mb-4 rounded-lg border border-rose-500/30 bg-rose-500/10 p-3 text-sm text-rose-300">
+            {errorMessage}
+          </p>
+        )}
         <h2 className="text-xl font-semibold text-foreground">Profile Incomplete</h2>
         <p className="mt-2 text-sm text-muted-foreground">Complete onboarding before editing your profile.</p>
       </section>

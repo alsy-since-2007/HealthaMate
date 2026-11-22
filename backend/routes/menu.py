@@ -1,9 +1,11 @@
-import csv
 import io
+import logging
 import re
 from datetime import datetime
 
 import pandas as pd
+from openpyxl import load_workbook
+from openpyxl.utils.cell import range_boundaries
 from flask import Blueprint, request, jsonify
 
 from models import db, MonthlyMenu, MenuDay, MenuMeal, MenuMealItem, FoodItem
@@ -13,13 +15,14 @@ from utils.response_helpers import api_response, error_response
 from utils.auth_middleware import jwt_required
 
 menu_bp = Blueprint("menu", __name__, url_prefix="/menu")
+logger = logging.getLogger(__name__)
 
 DAY_ORDER = ["MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY", "SATURDAY", "SUNDAY"]
 MEAL_ALIASES = {
-    "BREAKFAST": ["breakfast", "bf"],
-    "LUNCH": ["lunch", "lun"],
-    "SNACKS": ["snacks", "snack", "tea", "evening snack"],
-    "DINNER": ["dinner", "dinn"],
+    "BREAKFAST": ["breakfast", "bf", "morning"],
+    "LUNCH": ["lunch", "ln", "lun"],
+    "SNACKS": ["snacks", "snack", "tea", "evening snack", "evening snacks"],
+    "DINNER": ["dinner", "dn", "dinn"],
 }
 
 
@@ -63,7 +66,22 @@ def _normalize_meal(value):
 
 
 def _normalize_header(value):
-    return str(value or "").strip().lower().replace("-", " ").replace("_", " ")
+    value = re.sub(r"(?<=[a-z0-9])(?=[A-Z])", " ", str(value or ""))
+    return re.sub(r"\s+", " ", value.strip().lower().replace("-", " ").replace("_", " "))
+
+
+def _detect_meal_section(value):
+    text = str(value or "").strip().lower()
+    patterns = (
+        ("BREAKFAST", r"\b(?:breakfast|bf)\b"),
+        ("LUNCH", r"\b(?:lunch|ln)\b"),
+        ("SNACKS", r"\b(?:snacks?|evening\s+snacks?|tea\s+time)\b"),
+        ("DINNER", r"\b(?:dinner|dn)\b"),
+    )
+    for meal, pattern in patterns:
+        if re.search(pattern, text):
+            return meal
+    return None
 
 
 def _is_blank(value):
@@ -73,7 +91,8 @@ def _is_blank(value):
 def _split_items(value):
     if _is_blank(value):
         return []
-    return [item.strip(" \t•-*") for item in re.split(r"[\r\n;]+", str(value)) if item.strip(" \t•-*")]
+    parts = re.split(r"[\r\n;•]+|\s+[-–—]\s+", str(value))
+    return [item.strip(" \t•-*–—") for item in parts if item.strip(" \t•-*–—")]
 
 
 def _infer_category(dish_name):
@@ -116,7 +135,18 @@ def _read_excel_or_csv(file_like, filename):
     if filename and filename.lower().endswith(".csv"):
         return pd.read_csv(io.BytesIO(data))
     if filename and filename.lower().endswith(".xlsx"):
-        return pd.read_excel(io.BytesIO(data), engine="openpyxl", sheet_name=None)
+        workbook = load_workbook(io.BytesIO(data), data_only=True)
+        frames = {}
+        for sheet in workbook.worksheets:
+            for merged_range in list(sheet.merged_cells.ranges):
+                min_col, min_row, max_col, max_row = range_boundaries(str(merged_range))
+                value = sheet.cell(row=min_row, column=min_col).value
+                sheet.unmerge_cells(str(merged_range))
+                for row_index in range(min_row, max_row + 1):
+                    for column_index in range(min_col, max_col + 1):
+                        sheet.cell(row=row_index, column=column_index, value=value)
+            frames[sheet.title] = pd.DataFrame(sheet.values)
+        return frames
     if filename and filename.lower().endswith(".xls"):
         return pd.read_excel(io.BytesIO(data), engine="xlrd", sheet_name=None)
     if hasattr(data, "seek"):
@@ -124,7 +154,7 @@ def _read_excel_or_csv(file_like, filename):
     return pd.read_excel(io.BytesIO(data), engine="openpyxl")
 
 
-def _parse_menu_rows_from_dataframe(df):
+def _parse_menu_rows_from_dataframe(df, diagnostics=None):
     if isinstance(df, dict):
         frames = list(df.values())
     elif isinstance(df, list):
@@ -135,24 +165,56 @@ def _parse_menu_rows_from_dataframe(df):
         frames = []
     frames = [frame for frame in frames if isinstance(frame, pd.DataFrame) and not frame.empty]
     if not frames:
-        raise ValueError("No menu data found in the uploaded file.")
+        if diagnostics is not None:
+            diagnostics.update({
+                "detectedDays": [],
+                "detectedMeals": [],
+                "detectedRows": 0,
+                "detectedDishes": 0,
+                "rowsSkipped": 0,
+                "skippedRows": 0,
+                "skippedCategories": [],
+                "skippedHeaders": [],
+                "parseErrors": ["No menu data found in the uploaded file."],
+                "warnings": ["No breakfast items were extracted; verify the breakfast section and categories."],
+                "mealItemCounts": {meal: 0 for meal in ("BREAKFAST", "LUNCH", "SNACKS", "DINNER")},
+            })
+        logger.warning("Menu parse diagnostics - workbook contains no non-empty worksheets.")
+        return []
 
     rows = []
     seen = set()
     valid_days = set(DAY_ORDER)
+    stats = diagnostics if diagnostics is not None else {}
+    stats.update({
+        "rowsSkipped": 0,
+        "parseErrors": [],
+        "warnings": [],
+        "skippedCategories": set(),
+        "skippedHeaders": [],
+    })
 
     def add_items(day_value, meal_value, category_value, food_value, row_number):
         if _is_blank(day_value) or _is_blank(meal_value) or _is_blank(food_value):
+            if not _is_blank(food_value):
+                stats["rowsSkipped"] += 1
             return
         day = _normalize_day(day_value)
         if day not in valid_days:
-            raise ValueError(f"Unsupported day value '{day_value}' on row {row_number}.")
+            stats["rowsSkipped"] += 1
+            stats["parseErrors"].append(f"Unsupported day value '{day_value}' on row {row_number}.")
+            return
         try:
             meal = _normalize_meal(meal_value)
-        except ValueError as exc:
-            raise ValueError(f"Unsupported meal type '{meal_value}' on row {row_number}.") from exc
+        except ValueError:
+            stats["rowsSkipped"] += 1
+            stats["parseErrors"].append(f"Unsupported meal type '{meal_value}' on row {row_number}.")
+            return
         category = "" if _is_blank(category_value) else str(category_value).strip()
         for dish_name in _split_items(food_value):
+            if not dish_name:
+                stats["rowsSkipped"] += 1
+                continue
             food_category = category or _infer_category(dish_name)
             dedupe_key = (day, meal, food_category.casefold(), dish_name.casefold())
             if dedupe_key in seen:
@@ -166,18 +228,106 @@ def _parse_menu_rows_from_dataframe(df):
             })
 
     meal_column_aliases = {
-        "BREAKFAST": {"breakfast", "bf"},
-        "LUNCH": {"lunch"},
+        "BREAKFAST": {"breakfast", "bf", "morning"},
+        "LUNCH": {"lunch", "ln", "lun"},
         "SNACKS": {"snacks", "snack", "tea", "evening snack", "evening snacks"},
-        "DINNER": {"dinner"},
+        "DINNER": {"dinner", "dn", "dinn"},
     }
 
     for frame in frames:
+        stats["detectedRows"] = stats.get("detectedRows", 0) + sum(
+            any(not _is_blank(value) for value in row)
+            for row in frame.itertuples(index=False, name=None)
+        )
+        matrix = frame.astype(object).where(pd.notna(frame), None).values.tolist()
+
+        matrix_day_headers = []
+        for row_index, values in enumerate(matrix):
+            day_columns = {}
+            for column_index, value in enumerate(values):
+                normalized_day = _normalize_day(value)
+                if normalized_day in valid_days:
+                    day_columns[column_index] = normalized_day
+            if len(set(day_columns.values())) >= 5:
+                matrix_day_headers.append((row_index, day_columns))
+
+        if matrix_day_headers:
+            header_row_index, day_columns = max(matrix_day_headers, key=lambda item: len(item[1]))
+            first_day_column = min(day_columns)
+            category_column = first_day_column - 1
+            header_category = (
+                _normalize_header(matrix[header_row_index][category_column])
+                if category_column >= 0 else ""
+            )
+            has_category_matrix = header_category in {
+                "items", "item", "category", "categories", "food category", "food type",
+            }
+            if has_category_matrix:
+                current_meal = None
+                category_labels = {
+                    "main", "extra", "extras", "rice", "veg 1", "veg 2", "dal",
+                    "curd", "salad", "roti", "sweets", "week 1&3", "week 2&4",
+                    "tea/coffee",
+                }
+                for row_index, values in enumerate(matrix):
+                    if row_index <= header_row_index:
+                        continue
+                    populated = [value for value in values if not _is_blank(value)]
+                    if not populated:
+                        continue
+
+                    section_value = values[0] if values else None
+                    section_meal = _detect_meal_section(section_value)
+                    if section_meal and len({str(value).strip() for value in populated}) == 1:
+                        current_meal = section_meal
+                        stats["skippedHeaders"].append(str(section_value).strip())
+                        stats["rowsSkipped"] += 1
+                        continue
+
+                    category_value = (
+                        values[category_column]
+                        if 0 <= category_column < len(values) else None
+                    )
+                    category = "" if _is_blank(category_value) else str(category_value).strip()
+                    serial_value = values[category_column - 1] if category_column > 0 else None
+                    is_menu_item_row = (
+                        current_meal is not None
+                        and not _is_blank(category_value)
+                        and not _is_blank(serial_value)
+                        and str(serial_value).strip().replace(".", "", 1).isdigit()
+                    )
+                    if not is_menu_item_row:
+                        stats["rowsSkipped"] += 1
+                        continue
+
+                    stats["skippedCategories"].add(category.upper())
+                    for column_index, day in day_columns.items():
+                        if column_index >= len(values) or _is_blank(values[column_index]):
+                            continue
+                        add_items(day, current_meal, category, values[column_index], row_index + 1)
+                continue
+
+        original_columns = list(frame.columns)
+        known_headers = {
+            "day", "day of week", "weekday", "date",
+            "meal", "meal type", "mealtime",
+            "category", "food category", "food type",
+            "dish name", "food name", "item name", "food item", "item", "menu item",
+        }
+        if not any(_normalize_header(col) in known_headers for col in original_columns):
+            for header_position, (_, header_row) in enumerate(frame.iterrows()):
+                header_values = list(header_row)
+                if sum(_normalize_header(value) in known_headers for value in header_values) >= 2:
+                    frame = frame.iloc[header_position + 1:].copy()
+                    frame.columns = header_values
+                    frame.reset_index(drop=True, inplace=True)
+                    break
+
         columns = {_normalize_header(col): col for col in frame.columns}
         day_col = next((columns[key] for key in ("day", "day of week", "weekday", "date") if key in columns), None)
-        meal_col = next((columns[key] for key in ("meal", "meal type", "mealtime") if key in columns), None)
+        meal_col = next((columns[key] for key in ("meal", "meal type", "mealtime", "mealtype") if key in columns), None)
         category_col = next((columns[key] for key in ("category", "food category", "food type") if key in columns), None)
-        dish_col = next((columns[key] for key in ("dish name", "food name", "item name", "food item", "item", "menu item") if key in columns), None)
+        dish_col = next((columns[key] for key in ("dish name", "dishname", "food name", "foodname", "item name", "itemname", "food item", "item", "menu item") if key in columns), None)
 
         if day_col is not None and meal_col is not None:
             if dish_col is not None:
@@ -219,36 +369,117 @@ def _parse_menu_rows_from_dataframe(df):
                             add_items(previous_day, meal, category_value, row[col], index + 2)
                 continue
 
-        matrix = frame.astype(object).where(pd.notna(frame), None).values.tolist()
-        day_columns = {}
-        meal_rows = {}
-        for row_index, values in enumerate(matrix[:12]):
+        day_markers = []
+        meal_markers = []
+        marker_cells = set()
+        first_nonempty_column = {
+            row_index: next(
+                (col_index for col_index, value in enumerate(values) if not _is_blank(value)),
+                None,
+            )
+            for row_index, values in enumerate(matrix)
+        }
+        for row_index, values in enumerate(matrix):
             for col_index, value in enumerate(values):
                 if _is_blank(value):
                     continue
                 try:
                     normalized_day = _normalize_day(value)
                     if normalized_day in valid_days:
-                        day_columns[col_index] = normalized_day
+                        day_markers.append((row_index, col_index, normalized_day))
+                        marker_cells.add((row_index, col_index))
                 except (TypeError, ValueError):
                     pass
                 try:
-                    meal_rows[row_index] = _normalize_meal(value)
+                    normalized_meal = _normalize_meal(value)
+                    if col_index == first_nonempty_column[row_index]:
+                        meal_markers.append((row_index, col_index, normalized_meal))
+                        marker_cells.add((row_index, col_index))
                 except (TypeError, ValueError):
                     pass
-        if day_columns and meal_rows:
-            for row_index, meal in meal_rows.items():
-                for col_index, day in day_columns.items():
-                    if col_index < len(matrix[row_index]):
-                        add_items(day, meal, None, matrix[row_index][col_index], row_index + 1)
+        if not day_markers or not meal_markers:
+            stats["rowsSkipped"] += sum(
+                not _is_blank(value) for values in matrix for value in values
+            )
             continue
 
-    if not rows:
-        raise ValueError(
-            "No menu items could be extracted. Use columns for Day, Meal Type, Category, and Dish Name, "
-            "or a weekly grid with weekdays and meal rows."
-        )
+        for row_index, values in enumerate(matrix):
+            for col_index, value in enumerate(values):
+                if _is_blank(value) or (row_index, col_index) in marker_cells:
+                    continue
+                day_options = [marker for marker in day_markers if marker[0] <= row_index]
+                meal_options = [marker for marker in meal_markers if marker[0] <= row_index]
+                if not day_options or not meal_options:
+                    stats["rowsSkipped"] += 1
+                    continue
 
+                day_marker = max(
+                    day_options,
+                    key=lambda marker: (
+                        marker[1] == col_index,
+                        marker[0],
+                        -abs(marker[1] - col_index),
+                    ),
+                )
+                same_row_meals = [
+                    marker for marker in meal_options
+                    if marker[0] == row_index and marker[1] <= col_index
+                ]
+                if same_row_meals:
+                    meal_marker = max(same_row_meals, key=lambda marker: marker[1])
+                else:
+                    meal_marker = max(
+                        meal_options,
+                        key=lambda marker: (
+                            marker[0],
+                            marker[1] == col_index,
+                            -abs(marker[1] - col_index),
+                        ),
+                    )
+                add_items(day_marker[2], meal_marker[2], None, value, row_index + 1)
+
+    detected_days = sorted({row["day"] for row in rows}, key=DAY_ORDER.index)
+    detected_meals = sorted({row["mealType"] for row in rows}, key=lambda meal: (
+        "BREAKFAST", "LUNCH", "SNACKS", "DINNER"
+    ).index(meal))
+    stats["detectedDays"] = detected_days
+    stats["detectedMeals"] = detected_meals
+    stats["detectedDishes"] = len(rows)
+    stats["mealItemCounts"] = {
+        meal: sum(row["mealType"] == meal for row in rows)
+        for meal in ("BREAKFAST", "LUNCH", "SNACKS", "DINNER")
+    }
+    stats["skippedCategories"] = sorted(stats["skippedCategories"])
+    stats["skippedHeaders"] = list(dict.fromkeys(stats["skippedHeaders"]))
+    stats["skippedRows"] = stats["rowsSkipped"]
+    if not stats["mealItemCounts"]["BREAKFAST"]:
+        stats["warnings"].append("No breakfast items were extracted; verify the breakfast section and categories.")
+    if stats["rowsSkipped"]:
+        stats["warnings"].append(
+            f"{stats['rowsSkipped']} non-menu rows or section headers were skipped. Review the extraction diagnostics."
+        )
+    if not rows:
+        stats["parseErrors"].append("No menu items could be extracted; review the preview and add items manually.")
+    logger.info(
+        "Menu parse diagnostics - Detected Days: %d (%s); Detected Meal Types: %d (%s); "
+        "Detected Rows: %d; Breakfast Items: %d; Lunch Items: %d; Snacks Items: %d; "
+        "Dinner Items: %d; Total Dishes Extracted: %d; Skipped Categories: %s; "
+        "Skipped Headers: %s; Skipped Rows: %d; Parse Errors: %s",
+        len(detected_days),
+        ", ".join(detected_days),
+        len(detected_meals),
+        ", ".join(detected_meals),
+        stats.get("detectedRows", 0),
+        stats["mealItemCounts"].get("BREAKFAST", 0),
+        stats["mealItemCounts"].get("LUNCH", 0),
+        stats["mealItemCounts"].get("SNACKS", 0),
+        stats["mealItemCounts"].get("DINNER", 0),
+        stats["detectedDishes"],
+        stats["skippedCategories"],
+        stats["skippedHeaders"],
+        stats["rowsSkipped"],
+        stats["parseErrors"],
+    )
     return rows
 
 
@@ -376,7 +607,8 @@ def preview_menu_upload():
         return error_response("Administrator access is required to manage menus.", 403)
     try:
         dataframe, _ = _read_uploaded_menu()
-        rows = _parse_menu_rows_from_dataframe(dataframe)
+        diagnostics = {}
+        rows = _parse_menu_rows_from_dataframe(dataframe, diagnostics)
     except ValueError as exc:
         return error_response(str(exc), 400)
     except Exception as exc:
@@ -386,6 +618,8 @@ def preview_menu_upload():
             "rows": rows,
             "itemsStored": len(rows),
             "mealDaysImported": _menu_import_counts(rows),
+            "warnings": diagnostics["warnings"] + diagnostics["parseErrors"],
+            "diagnostics": diagnostics,
         },
         message="Menu file parsed successfully.",
         status_code=200,
@@ -408,6 +642,8 @@ def upload_menu_excel():
 
     try:
         rows = _parse_menu_rows_from_dataframe(dataframe)
+        if not rows:
+            return error_response("No menu items were extracted; add items in the preview before saving.", 400)
         menu = _replace_monthly_menu(month, year, rows)
     except ValueError as exc:
         return error_response(str(exc), 400)

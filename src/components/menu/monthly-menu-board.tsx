@@ -37,6 +37,13 @@ interface MenuImportRow {
   dishName: string;
 }
 
+interface MenuParseDiagnostics {
+  mealItemCounts?: Partial<Record<MealType, number>>;
+  skippedCategories?: string[];
+  skippedHeaders?: string[];
+  skippedRows?: number;
+}
+
 interface MenuItemEdit {
   id: string;
   itemName: string;
@@ -74,6 +81,8 @@ export function MonthlyMenuBoard({ onScanTrayRequested }: MonthlyMenuBoardProps)
   const [bannerMessage, setBannerMessage] = useState<string | null>(null);
   const [bannerIsError, setBannerIsError] = useState(false);
   const [previewRows, setPreviewRows] = useState<MenuImportRow[] | null>(null);
+  const [previewWarnings, setPreviewWarnings] = useState<string[]>([]);
+  const [previewDiagnostics, setPreviewDiagnostics] = useState<MenuParseDiagnostics | null>(null);
   const [editingPreviewIndex, setEditingPreviewIndex] = useState<number | null>(null);
   const [isPreviewing, setIsPreviewing] = useState(false);
   const [isUploading, setIsUploading] = useState(false);
@@ -150,6 +159,9 @@ export function MonthlyMenuBoard({ onScanTrayRequested }: MonthlyMenuBoardProps)
         throw new Error(data.error || 'Unable to preview this menu.');
       }
       setPreviewRows(result.rows);
+      setPreviewWarnings(Array.isArray(result.warnings) ? result.warnings : []);
+      setPreviewDiagnostics(result.diagnostics || null);
+      setEditingPreviewIndex(null);
       setBannerIsError(false);
     } catch (error) {
       console.error('[MonthlyMenuBoard] Menu preview failed:', error);
@@ -187,6 +199,8 @@ export function MonthlyMenuBoard({ onScanTrayRequested }: MonthlyMenuBoardProps)
       setCsvInput('');
       setSelectedMenuFile(null);
       setPreviewRows(null);
+      setPreviewWarnings([]);
+      setPreviewDiagnostics(null);
       setEditingPreviewIndex(null);
       const count = result.mealDaysImported || {};
       setBannerIsError(false);
@@ -556,7 +570,7 @@ export function MonthlyMenuBoard({ onScanTrayRequested }: MonthlyMenuBoardProps)
               <div className="flex items-center justify-between pb-3 border-b border-border">
                 <h3 className="text-base font-bold flex items-center gap-2">
                   <Upload className="w-4 h-4 text-emerald-400" />
-                  Bulk CSV / Excel Menu Upload
+                  {previewRows !== null ? 'Preview Parsed Menu' : 'Bulk CSV / Excel Menu Upload'}
                 </h3>
                 <button onClick={() => setShowBulkUploadModal(false)} className="text-muted-foreground hover:text-foreground">
                   <X className="w-5 h-5" />
@@ -564,32 +578,44 @@ export function MonthlyMenuBoard({ onScanTrayRequested }: MonthlyMenuBoardProps)
               </div>
 
               <p className="text-xs text-theme-secondary">
-                Upload an Excel workbook (.xlsx or .xls) or paste CSV columns for day, meal type, category, and dish name.
+                {previewRows !== null
+                  ? 'Review and edit extracted menu items before saving them.'
+                  : 'Upload an Excel workbook (.xlsx or .xls) or paste CSV columns for day, meal type, category, and dish name.'}
               </p>
 
-              <input
-                type="file"
-                accept=".xlsx,.xls,.csv"
-                onChange={(event) => {
-                  setSelectedMenuFile(event.target.files?.[0] || null);
-                  setPreviewRows(null);
-                }}
-                className="w-full text-xs text-theme-secondary file:mr-3 file:rounded-lg file:border-0 file:bg-emerald-500/20 file:px-3 file:py-2 file:text-emerald-300"
-              />
-              {selectedMenuFile && (
-                <p className="text-xs text-emerald-300">{selectedMenuFile.name}</p>
-              )}
+              {previewRows === null && (
+                <>
+                  <input
+                    type="file"
+                    accept=".xlsx,.xls,.csv"
+                    onChange={(event) => {
+                      setSelectedMenuFile(event.target.files?.[0] || null);
+                      setPreviewRows(null);
+                      setPreviewWarnings([]);
+                      setPreviewDiagnostics(null);
+                      setEditingPreviewIndex(null);
+                    }}
+                    className="w-full text-xs text-theme-secondary file:mr-3 file:rounded-lg file:border-0 file:bg-emerald-500/20 file:px-3 file:py-2 file:text-emerald-300"
+                  />
+                  {selectedMenuFile && (
+                    <p className="text-xs text-emerald-300">{selectedMenuFile.name}</p>
+                  )}
 
-              <textarea
-                rows={6}
-                value={csvInput}
-                onChange={(e) => {
-                  setCsvInput(e.target.value);
-                  setPreviewRows(null);
-                }}
-                placeholder="Day,MealType,Category,DishName"
-                className="w-full bg-muted border border-border rounded-xl p-3 font-mono text-xs text-foreground placeholder-gray-500 focus:outline-none focus:border-emerald-500"
-              />
+                  <textarea
+                    rows={6}
+                    value={csvInput}
+                    onChange={(e) => {
+                      setCsvInput(e.target.value);
+                      setPreviewRows(null);
+                      setPreviewWarnings([]);
+                      setPreviewDiagnostics(null);
+                      setEditingPreviewIndex(null);
+                    }}
+                    placeholder="Day,MealType,Category,DishName"
+                    className="w-full bg-muted border border-border rounded-xl p-3 font-mono text-xs text-foreground placeholder-gray-500 focus:outline-none focus:border-emerald-500"
+                  />
+                </>
+              )}
 
               {previewRows && (
                 <div className="space-y-2">
@@ -597,6 +623,46 @@ export function MonthlyMenuBoard({ onScanTrayRequested }: MonthlyMenuBoardProps)
                     Preview: {previewRows.length} food items across{' '}
                     {new Set(previewRows.map((row) => `${row.day}-${row.mealType}`)).size} meals
                   </p>
+                  {previewWarnings.length > 0 && (
+                    <div className="rounded-lg border border-amber-500/30 bg-amber-500/10 p-2 text-xs text-amber-200">
+                      {previewWarnings.map((warning, index) => <p key={`${warning}-${index}`}>{warning}</p>)}
+                    </div>
+                  )}
+                  {previewDiagnostics && (
+                    <div className="space-y-1 rounded-lg border border-border bg-muted/50 p-2 text-[11px] text-muted-foreground">
+                      <p>
+                        Items imported — Breakfast: {previewDiagnostics.mealItemCounts?.BREAKFAST || 0},
+                        {' '}Lunch: {previewDiagnostics.mealItemCounts?.LUNCH || 0},
+                        {' '}Snacks: {previewDiagnostics.mealItemCounts?.SNACKS || 0},
+                        {' '}Dinner: {previewDiagnostics.mealItemCounts?.DINNER || 0}
+                      </p>
+                      <p>Skipped rows: {previewDiagnostics.skippedRows || 0}</p>
+                      {(previewDiagnostics.skippedCategories?.length || 0) > 0 && (
+                        <p>Category labels (not imported as dishes): {previewDiagnostics.skippedCategories?.join(', ')}</p>
+                      )}
+                      {(previewDiagnostics.skippedHeaders?.length || 0) > 0 && (
+                        <p>Section headers skipped: {previewDiagnostics.skippedHeaders?.join(' | ')}</p>
+                      )}
+                    </div>
+                  )}
+                  {previewRows.length === 0 && (
+                    <p className="text-xs text-muted-foreground">
+                      No items were extracted. Add menu items below or cancel and upload another workbook.
+                    </p>
+                  )}
+                  <button
+                    onClick={() => {
+                      const nextRows = [
+                        ...(previewRows || []),
+                        { day: selectedDay, mealType: 'BREAKFAST' as MealType, category: '', dishName: '' },
+                      ];
+                      setPreviewRows(nextRows);
+                      setEditingPreviewIndex(nextRows.length - 1);
+                    }}
+                    className="rounded-lg border border-border px-2.5 py-1 text-xs text-emerald-300 hover:bg-muted"
+                  >
+                    Add Dish
+                  </button>
                   <div className="max-h-48 overflow-y-auto rounded-xl border border-border">
                     <table className="w-full text-left text-[11px]">
                       <thead className="sticky top-0 bg-muted text-muted-foreground">
@@ -709,6 +775,8 @@ export function MonthlyMenuBoard({ onScanTrayRequested }: MonthlyMenuBoardProps)
                   onClick={() => {
                     setShowBulkUploadModal(false);
                     setPreviewRows(null);
+                    setPreviewWarnings([]);
+                    setPreviewDiagnostics(null);
                     setEditingPreviewIndex(null);
                   }}
                   className="px-3.5 py-1.5 text-xs text-muted-foreground hover:text-foreground"
@@ -717,7 +785,15 @@ export function MonthlyMenuBoard({ onScanTrayRequested }: MonthlyMenuBoardProps)
                 </button>
                 <button
                   onClick={previewRows ? handleBulkCsvUpload : handlePreviewMenu}
-                  disabled={isPreviewing || isUploading || (previewRows !== null && previewRows.length === 0) || (!previewRows && !selectedMenuFile && !csvInput.trim())}
+                  disabled={
+                    isPreviewing ||
+                    isUploading ||
+                    (previewRows !== null && (
+                      previewRows.length === 0 ||
+                      previewRows.some((row) => !row.dishName.trim())
+                    )) ||
+                    (!previewRows && !selectedMenuFile && !csvInput.trim())
+                  }
                   className="px-4 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 disabled:opacity-50 text-black font-semibold text-xs transition-colors cursor-pointer"
                 >
                   {isPreviewing

@@ -58,6 +58,7 @@ export function StudentDashboard({
 
   const [liveProfile, setLiveProfile] = useState<Profile | null>(currentUser?.profile || null);
   const [isLoadingProfile, setIsLoadingProfile] = useState(true);
+  const [profileError, setProfileError] = useState<string | null>(null);
   const [healthScoreData, setHealthScoreData] = useState<HealthScoreData | null>(null);
   const [recommendations, setRecommendations] = useState<RecommendationItem[]>([]);
   const [todayConsumed, setTodayConsumed] = useState({
@@ -77,6 +78,7 @@ export function StudentDashboard({
         const profileResponse = await ProfileService.getProfile();
         if (!isMounted || !profileResponse.success || !profileResponse.profile) return;
 
+        setProfileError(null);
         const fetchedProfile = profileResponse.profile;
         setLiveProfile(fetchedProfile);
         updateCurrentUserProfile(fetchedProfile);
@@ -116,6 +118,9 @@ export function StudentDashboard({
         }
       } catch (error) {
         console.error('[StudentDashboard] Profile fetch error:', error);
+        if (isMounted) {
+          setProfileError(error instanceof Error ? error.message : 'Unable to load your profile.');
+        }
       } finally {
         if (isMounted) setIsLoadingProfile(false);
       }
@@ -159,6 +164,11 @@ export function StudentDashboard({
   if (!profile?.onboardingComplete) {
     return (
       <section className="rounded-2xl border border-border bg-card p-8 text-center">
+        {profileError && (
+          <p role="alert" className="mb-4 rounded-lg border border-rose-500/30 bg-rose-500/10 p-3 text-sm text-rose-300">
+            {profileError}
+          </p>
+        )}
         <h1 className="text-xl font-semibold text-foreground">Profile Incomplete</h1>
         <p className="mt-2 text-sm text-muted-foreground">Complete onboarding to calculate and view your health metrics.</p>
         <div className="mt-6 grid gap-3 text-left sm:grid-cols-2">
@@ -186,6 +196,11 @@ export function StudentDashboard({
 
   return (
     <div className="space-y-6">
+      {profileError && (
+        <p role="alert" className="rounded-lg border border-amber-500/30 bg-amber-500/10 p-3 text-sm text-amber-200">
+          Could not refresh your profile. Showing saved profile data. {profileError}
+        </p>
+      )}
       {/* Top Greeting & Campus Welcome Bar */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 p-6 rounded-2xl bg-card border border-border relative overflow-hidden">
         <div className="space-y-1.5 relative z-10">
