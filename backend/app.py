@@ -10,9 +10,10 @@ ROOT_DIR = BACKEND_DIR.parent
 if str(ROOT_DIR) not in sys.path:
     sys.path.insert(0, str(ROOT_DIR))
 
-from config import config_by_name
+from config import config_by_name, normalize_database_url
 from models import db
 from routes import register_routes
+from sqlalchemy.engine import make_url
 
 
 def create_app(config_name: str = None) -> Flask:
@@ -22,9 +23,40 @@ def create_app(config_name: str = None) -> Flask:
 
     app = Flask(__name__, instance_relative_config=True)
     app.config.from_object(config_by_name.get(config_name, config_by_name["default"]))
-    database_uri = app.config.get("SQLALCHEMY_DATABASE_URI", "")
-    if config_name == "production" and not database_uri:
-        app.logger.warning("No DATABASE_URL configured in production; falling back to SQLite.")
+    if config_name == "testing":
+        database_uri = app.config["SQLALCHEMY_DATABASE_URI"]
+        database_source = "TestingConfig"
+        database_fallback = False
+    else:
+        raw_database_url = os.getenv("DATABASE_URL")
+        database_uri = normalize_database_url(raw_database_url)
+        database_source = "DATABASE_URL"
+        database_fallback = False
+        if database_uri is None:
+            database_uri = app.config.get("SQLITE_FALLBACK_URI")
+            database_source = "SQLite fallback"
+            database_fallback = True
+            normalized_raw_url = (
+                raw_database_url.strip().lower()
+                if isinstance(raw_database_url, str)
+                else ""
+            )
+            if normalized_raw_url not in ("", "null", "undefined"):
+                app.logger.warning("Invalid DATABASE_URL; using SQLite fallback.")
+            else:
+                app.logger.warning("No DATABASE_URL configured; using SQLite fallback.")
+        app.config["SQLALCHEMY_DATABASE_URI"] = database_uri
+
+    database_provider = make_url(database_uri).get_backend_name().upper()
+    app.config["DATABASE_PROVIDER"] = database_provider
+    app.config["DATABASE_URL_SOURCE"] = database_source
+    app.config["DATABASE_FALLBACK"] = database_fallback
+    app.logger.info(
+        "Database: Provider=%s URL source=%s Fallback=%s",
+        database_provider,
+        database_source,
+        database_fallback,
+    )
 
     # 1. Initialize CORS completely for all routes and origins
     CORS(

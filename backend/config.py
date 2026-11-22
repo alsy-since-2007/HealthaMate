@@ -1,6 +1,8 @@
 import os
 from pathlib import Path
 from dotenv import load_dotenv
+from sqlalchemy.engine import make_url
+from sqlalchemy.exc import ArgumentError
 
 # Base backend directory
 BASE_DIR = Path(__file__).resolve().parent
@@ -9,16 +11,30 @@ BASE_DIR = Path(__file__).resolve().parent
 load_dotenv(BASE_DIR / ".env")
 
 
+def normalize_database_url(value):
+    if not isinstance(value, str):
+        return None
+    database_url = value.strip()
+    if database_url.lower() in ("", "null", "undefined"):
+        return None
+    if database_url.startswith("postgres://"):
+        database_url = database_url.replace("postgres://", "postgresql://", 1)
+    try:
+        make_url(database_url)
+    except ArgumentError:
+        return None
+    return database_url
+
+
 class Config:
     """Base Configuration for HealthMate Backend."""
     
     SECRET_KEY = os.getenv("SECRET_KEY", "healthmate_default_secret_key_2026")
     
     # Production deployments require PostgreSQL; development may use a local SQLite database.
-    raw_db_url = os.getenv("DATABASE_URL", "")
-    if raw_db_url.startswith("postgres://"):
-        raw_db_url = raw_db_url.replace("postgres://", "postgresql://", 1)
-    SQLALCHEMY_DATABASE_URI = raw_db_url
+    DATABASE_URL = normalize_database_url(os.getenv("DATABASE_URL"))
+    SQLITE_FALLBACK_URI = f"sqlite:///{(BASE_DIR / 'healthmate.db').as_posix()}"
+    SQLALCHEMY_DATABASE_URI = DATABASE_URL or SQLITE_FALLBACK_URI
     SQLALCHEMY_TRACK_MODIFICATIONS = False
     AUTO_RECREATE_DB_DEV = os.getenv("AUTO_RECREATE_DB_DEV", "false").lower() in ("true", "1", "yes")
     
@@ -84,7 +100,7 @@ class Config:
 class DevelopmentConfig(Config):
     DEBUG = True
     TESTING = False
-    SQLALCHEMY_DATABASE_URI = Config.raw_db_url or f"sqlite:///{BASE_DIR / 'healthmate.db'}"
+    SQLALCHEMY_DATABASE_URI = Config.DATABASE_URL or Config.SQLITE_FALLBACK_URI
 
 
 class ProductionConfig(Config):
