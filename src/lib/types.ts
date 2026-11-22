@@ -96,6 +96,7 @@ export interface MenuMealItem {
   foodItem: FoodItem;
   category: string;
   isOptional: boolean;
+  sourceDish?: string | null;
 }
 
 export interface MenuMeal {

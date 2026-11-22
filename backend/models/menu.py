@@ -90,6 +90,7 @@ class MenuMealItem(db.Model):
     food_item_id = db.Column(db.String(36), db.ForeignKey("food_items.id", ondelete="CASCADE"), nullable=False)
     category = db.Column(db.String(50), nullable=False)  # Rice, Dal, Vegetable, Bread, Dairy, Dessert, Non-Veg
     is_optional = db.Column(db.Boolean, default=False)
+    source_dish = db.Column(db.String(200), nullable=True)
     
     # Relationships
     menu_meal = db.relationship("MenuMeal", back_populates="items")
@@ -102,5 +103,6 @@ class MenuMealItem(db.Model):
             "foodItemId": self.food_item_id,
             "category": self.category,
             "isOptional": self.is_optional,
+            "sourceDish": self.source_dish,
             "foodItem": self.food_item.to_dict() if self.food_item else None,
         }

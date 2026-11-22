@@ -218,6 +218,7 @@ model MenuMealItem {
   foodItem    FoodItem   @relation(fields: [foodItemId], references: [id])
   category    String     // "Rice", "Dal", "Vegetable", "Bread", "Curd", "Dessert", "NonVeg"
   isOptional  Boolean    @default(false)
+  sourceDish  String?    @map("source_dish")
   corrections MenuDetectionCorrection[]
 
   @@map("menu_meal_items")

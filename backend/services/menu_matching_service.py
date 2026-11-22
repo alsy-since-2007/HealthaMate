@@ -71,7 +71,7 @@ class MenuMatchingService:
                     dow,
                     m_type,
                     matched_item,
-                    candidates=candidates,
+                    candidates=cls._menu_candidates(matching_items, norm_class),
                     menu_context_available=True,
                 )
             if len(matching_items) > 1:
@@ -137,8 +137,11 @@ class MenuMatchingService:
             return "salad" in category or "salad" in food_name
         if any(term in generic_class for term in ("dessert", "sweet", "jamun", "kheer", "halwa")):
             return "dessert" in category or any(term in food_name for term in ("jamun", "kheer", "halwa"))
-        if any(term in generic_class for term in ("chicken", "egg", "meat", "non-veg", "fish", "mutton")):
-            return "non-veg" in category or any(term in food_name for term in ("chicken", "egg", "meat", "fish", "mutton"))
+        if any(term in generic_class for term in ("chicken", "egg", "omelet", "omelette", "meat", "non-veg", "fish", "mutton")):
+            return "non-veg" in category or any(
+                term in food_name
+                for term in ("chicken", "egg", "omelet", "omelette", "meat", "fish", "mutton")
+            )
         if any(term in generic_class for term in ("tea", "chai", "coffee", "milk")):
             return "dairy" in category or any(term in food_name for term in ("tea", "chai", "coffee", "milk"))
         return False

@@ -91,8 +91,12 @@ def _is_blank(value):
 def _split_items(value):
     if _is_blank(value):
         return []
-    parts = re.split(r"[\r\n;•]+|\s+[-–—]\s+", str(value))
-    return [item.strip(" \t•-*–—") for item in parts if item.strip(" \t•-*–—")]
+    segments = re.split(r"[\r\n;•]+|\s+[-–—]\s+", str(value))
+    items = []
+    for segment in segments:
+        combined = [item.strip(" \t•-*–—") for item in re.split(r"\s*\+\s*", segment)]
+        items.extend(item for item in combined if item)
+    return items
 
 
 def _infer_category(dish_name):
@@ -194,7 +198,7 @@ def _parse_menu_rows_from_dataframe(df, diagnostics=None):
         "skippedHeaders": [],
     })
 
-    def add_items(day_value, meal_value, category_value, food_value, row_number):
+    def add_items(day_value, meal_value, category_value, food_value, row_number, source_dish_value=None):
         if _is_blank(day_value) or _is_blank(meal_value) or _is_blank(food_value):
             if not _is_blank(food_value):
                 stats["rowsSkipped"] += 1
@@ -211,21 +215,32 @@ def _parse_menu_rows_from_dataframe(df, diagnostics=None):
             stats["parseErrors"].append(f"Unsupported meal type '{meal_value}' on row {row_number}.")
             return
         category = "" if _is_blank(category_value) else str(category_value).strip()
-        for dish_name in _split_items(food_value):
-            if not dish_name:
-                stats["rowsSkipped"] += 1
-                continue
-            food_category = category or _infer_category(dish_name)
-            dedupe_key = (day, meal, food_category.casefold(), dish_name.casefold())
-            if dedupe_key in seen:
-                continue
-            seen.add(dedupe_key)
-            rows.append({
-                "day": day,
-                "mealType": meal,
-                "category": food_category,
-                "dishName": dish_name,
-            })
+        source_segments = re.split(r"[\r\n;•]+|\s+[-–—]\s+", str(food_value))
+        source_dishes = [
+            source.strip(" \t•-*–—")
+            for source in source_segments
+            if source.strip(" \t•-*–—")
+        ]
+        for segment in source_dishes:
+            dish_names = _split_items(segment)
+            source_dish = (
+                str(source_dish_value).strip()
+                if not _is_blank(source_dish_value)
+                else segment.strip() if len(dish_names) > 1 else None
+            )
+            for dish_name in dish_names:
+                food_category = category or _infer_category(dish_name)
+                dedupe_key = (day, meal, food_category.casefold(), dish_name.casefold())
+                if dedupe_key in seen:
+                    continue
+                seen.add(dedupe_key)
+                rows.append({
+                    "day": day,
+                    "mealType": meal,
+                    "category": food_category,
+                    "dishName": dish_name,
+                    **({"sourceDish": source_dish} if source_dish else {}),
+                })
 
     meal_column_aliases = {
         "BREAKFAST": {"breakfast", "bf", "morning"},
@@ -328,6 +343,7 @@ def _parse_menu_rows_from_dataframe(df, diagnostics=None):
         meal_col = next((columns[key] for key in ("meal", "meal type", "mealtime", "mealtype") if key in columns), None)
         category_col = next((columns[key] for key in ("category", "food category", "food type") if key in columns), None)
         dish_col = next((columns[key] for key in ("dish name", "dishname", "food name", "foodname", "item name", "itemname", "food item", "item", "menu item") if key in columns), None)
+        source_dish_col = next((columns[key] for key in ("source dish", "sourcedish", "original dish", "originaldish") if key in columns), None)
 
         if day_col is not None and meal_col is not None:
             if dish_col is not None:
@@ -338,7 +354,8 @@ def _parse_menu_rows_from_dataframe(df, diagnostics=None):
                     if not _is_blank(row[meal_col]):
                         previous_meal = row[meal_col]
                     category_value = row[category_col] if category_col is not None else None
-                    add_items(previous_day, previous_meal, category_value, row[dish_col], index + 2)
+                    source_dish = row[source_dish_col] if source_dish_col is not None else None
+                    add_items(previous_day, previous_meal, category_value, row[dish_col], index + 2, source_dish)
             else:
                 meal_columns = {
                     col: next((meal for meal, aliases in meal_column_aliases.items() if _normalize_header(col) in aliases), None)
@@ -561,6 +578,7 @@ def _replace_monthly_menu(month, year, rows):
                 food_item_id=food.id,
                 category=item["category"],
                 is_optional=False,
+                source_dish=item.get("sourceDish"),
             )
             db.session.add(menu_item)
 

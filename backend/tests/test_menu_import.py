@@ -15,7 +15,12 @@ from models import (
     MenuMealItem,
     MonthlyMenu,
 )
-from routes.menu import _normalize_day, _parse_menu_rows_from_dataframe, _read_excel_or_csv
+from routes.menu import (
+    _normalize_day,
+    _parse_menu_rows_from_dataframe,
+    _read_excel_or_csv,
+    _replace_monthly_menu,
+)
 from services.menu_matching_service import MenuMatchingService
 from services.nutrition_service import NutritionService
 
@@ -149,20 +154,74 @@ class MenuImportParsingTests(unittest.TestCase):
 
         self.assertIn(("MONDAY", "BREAKFAST", "UTTAPAM"), pairs)
         self.assertIn(("MONDAY", "BREAKFAST", "TOMATO CHUTNEY"), pairs)
-        self.assertIn(("TUESDAY", "BREAKFAST", "CURD + GREEN CHUTNEY"), pairs)
+        self.assertIn(("TUESDAY", "BREAKFAST", "CURD"), pairs)
+        self.assertIn(("TUESDAY", "BREAKFAST", "GREEN CHUTNEY"), pairs)
         self.assertIn(("MONDAY", "LUNCH", "JEERA RICE"), pairs)
-        self.assertIn(("MONDAY", "SNACKS", "PAPDI CHAT + IMLY CHUTNY + DAHI"), pairs)
+        self.assertIn(("MONDAY", "SNACKS", "PAPDI CHAT"), pairs)
+        self.assertIn(("MONDAY", "SNACKS", "IMLY CHUTNY"), pairs)
+        self.assertIn(("MONDAY", "SNACKS", "DAHI"), pairs)
         self.assertIn(("MONDAY", "SNACKS", "TEA"), pairs)
         self.assertIn(("MONDAY", "DINNER", "JEERA RICE"), pairs)
+        self.assertIn(("WEDNESDAY", "BREAKFAST", "IDLI"), pairs)
+        self.assertIn(("WEDNESDAY", "BREAKFAST", "VADA"), pairs)
         self.assertFalse(any(row["dishName"] in {"MAIN", "EXTRA", "RICE", "VEG 1", "WEEK 1&3", "TIMING"} for row in rows))
-        self.assertEqual(diagnostics["mealItemCounts"]["BREAKFAST"], 14)
+        papdi = next(row for row in rows if row["dishName"] == "PAPDI CHAT")
+        self.assertEqual(papdi["sourceDish"], "PAPDI CHAT + IMLY CHUTNY + DAHI")
+        self.assertEqual(papdi["category"], "WEEK 1&3")
+        self.assertEqual(diagnostics["mealItemCounts"]["BREAKFAST"], 19)
         self.assertEqual(diagnostics["mealItemCounts"]["LUNCH"], 14)
-        self.assertEqual(diagnostics["mealItemCounts"]["SNACKS"], 21)
+        self.assertEqual(diagnostics["mealItemCounts"]["SNACKS"], 23)
         self.assertEqual(diagnostics["mealItemCounts"]["DINNER"], 7)
         self.assertEqual(set(diagnostics["detectedDays"]), set(days))
         self.assertIn("MAIN", diagnostics["skippedCategories"])
         self.assertTrue(any("BREAKFAST" in header for header in diagnostics["skippedHeaders"]))
         self.assertGreater(diagnostics["skippedRows"], 0)
+
+    def test_splits_plus_combinations_and_preserves_source_dish(self):
+        frame = pd.DataFrame([
+            {"Day": "Monday", "Meal Type": "Breakfast", "Category": "MAIN", "Dish Name": "INDORI POHA + OMELETTE"},
+            {"Day": "Tuesday", "Meal Type": "Breakfast", "Category": "MAIN", "Dish Name": "IDLI + VADA + OMELETTE"},
+            {"Day": "Wednesday", "Meal Type": "Breakfast", "Category": "EXTRA", "Dish Name": "SAMBHAR + COCONUT CHUTNEY"},
+            {"Day": "Thursday", "Meal Type": "Breakfast", "Category": "EXTRA", "Dish Name": "CURD + GREEN CHUTNEY"},
+            {"Day": "Friday", "Meal Type": "Snacks", "Category": "EXTRAS", "Dish Name": "GARLIC CHUTNEY + APPALAM"},
+            {"Day": "Saturday", "Meal Type": "Dinner", "Category": "SWEETS", "Dish Name": "JELEBI RABDI"},
+            {"Day": "Sunday", "Meal Type": "Dinner", "Category": "VEG 1", "Dish Name": "RAJMA MASALA"},
+            {"Day": "Monday", "Meal Type": "Dinner", "Category": "VEG 2", "Dish Name": "PANEER LABABDAR"},
+        ])
+
+        rows = _parse_menu_rows_from_dataframe(frame)
+        rows_by_day = {}
+        for row in rows:
+            rows_by_day.setdefault(row["day"], []).append(row)
+
+        self.assertEqual(
+            [row["dishName"] for row in rows_by_day["MONDAY"]],
+            ["INDORI POHA", "OMELETTE", "PANEER LABABDAR"],
+        )
+        self.assertEqual(
+            [row["dishName"] for row in rows_by_day["TUESDAY"]],
+            ["IDLI", "VADA", "OMELETTE"],
+        )
+        self.assertEqual(
+            [row["dishName"] for row in rows_by_day["WEDNESDAY"]],
+            ["SAMBHAR", "COCONUT CHUTNEY"],
+        )
+        self.assertEqual(
+            [row["dishName"] for row in rows_by_day["THURSDAY"]],
+            ["CURD", "GREEN CHUTNEY"],
+        )
+        self.assertEqual(
+            [row["dishName"] for row in rows_by_day["FRIDAY"]],
+            ["GARLIC CHUTNEY", "APPALAM"],
+        )
+        self.assertEqual(rows_by_day["SATURDAY"][0]["dishName"], "JELEBI RABDI")
+        self.assertIsNone(rows_by_day["SATURDAY"][0].get("sourceDish"))
+        self.assertEqual(rows_by_day["MONDAY"][0]["category"], "MAIN")
+        self.assertEqual(rows_by_day["MONDAY"][0]["mealType"], "BREAKFAST")
+        self.assertEqual(
+            rows_by_day["MONDAY"][0]["sourceDish"],
+            "INDORI POHA + OMELETTE",
+        )
 
     def test_reports_breakfast_warning_when_no_breakfast_items_are_found(self):
         diagnostics = {}
@@ -254,6 +313,102 @@ class MenuMatchingTests(unittest.TestCase):
         self.assertTrue(result["menuMatchFound"])
         self.assertTrue(result["menuContextAvailable"])
         self.assertEqual([item["id"] for item in result["candidateMenuItems"]], [menu_item.id])
+
+    def test_detector_can_match_only_one_split_menu_item(self):
+        rice_item = self._create_menu()
+        omelette = FoodItem(
+            name="Omelette",
+            category="Non-Veg",
+            calories=155,
+            protein=11,
+            carbohydrates=1,
+            fat=11,
+            fiber=0,
+        )
+        omelette_menu_item = MenuMealItem(
+            menu_meal=rice_item.menu_meal,
+            food_item=omelette,
+            category="MAIN",
+            source_dish="INDORI POHA + OMELETTE",
+        )
+        db.session.add(omelette_menu_item)
+        db.session.commit()
+
+        with patch.object(MenuMatchingService, "get_active_menu", return_value=rice_item.menu_meal.menu_day.menu):
+            result = MenuMatchingService.map_generic_to_dish("Egg", "MONDAY", "LUNCH")
+
+        self.assertEqual(result["mappedDish"], "Omelette")
+        self.assertEqual(result["menuItemId"], omelette_menu_item.id)
+        self.assertEqual([item["id"] for item in result["candidateMenuItems"]], [omelette_menu_item.id])
+
+    def test_menu_import_persists_each_split_item_and_original_source(self):
+        menu = _replace_monthly_menu(10, 2026, [
+            {
+                "day": "MONDAY",
+                "mealType": "BREAKFAST",
+                "category": "MAIN",
+                "dishName": "INDORI POHA",
+                "sourceDish": "INDORI POHA + OMELETTE",
+            },
+            {
+                "day": "MONDAY",
+                "mealType": "BREAKFAST",
+                "category": "MAIN",
+                "dishName": "OMELETTE",
+                "sourceDish": "INDORI POHA + OMELETTE",
+            },
+        ])
+
+        imported_items = MenuMealItem.query.join(MenuMeal).join(MenuDay).filter(
+            MenuDay.menu_id == menu.id,
+            MenuMeal.meal_type == "BREAKFAST",
+        ).all()
+
+        self.assertEqual(
+            {item.food_item.name for item in imported_items},
+            {"INDORI POHA", "OMELETTE"},
+        )
+        self.assertEqual(
+            {item.source_dish for item in imported_items},
+            {"INDORI POHA + OMELETTE"},
+        )
+
+    def test_nutrition_aggregates_individual_split_menu_items(self):
+        NutritionService._csv_cache = {}
+        db.session.add_all([
+            FoodItem(
+                name="INDORI POHA",
+                category="Breakfast",
+                calories=160,
+                protein=4,
+                carbohydrates=28,
+                fat=4,
+                fiber=3,
+                nutrition_available=True,
+            ),
+            FoodItem(
+                name="OMELETTE",
+                category="Breakfast",
+                calories=155,
+                protein=11,
+                carbohydrates=1,
+                fat=11,
+                fiber=0,
+                nutrition_available=True,
+            ),
+        ])
+        db.session.commit()
+
+        result = NutritionService.calculate_tray_nutrition([
+            {"dishName": "INDORI POHA", "weight": 100},
+            {"dishName": "OMELETTE", "weight": 100},
+        ])
+
+        self.assertEqual([item["foodName"] for item in result["items"]], ["INDORI POHA", "OMELETTE"])
+        self.assertEqual(result["calories"], 315)
+        self.assertEqual(result["protein"], 15)
+        self.assertEqual(result["carbs"], 29)
+        self.assertEqual(result["fat"], 15)
 
     def test_unknown_food_stays_unmatched_with_today_menu_candidates(self):
         menu_item = self._create_menu()

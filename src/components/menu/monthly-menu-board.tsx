@@ -35,6 +35,7 @@ interface MenuImportRow {
   mealType: MealType;
   category: string;
   dishName: string;
+  sourceDish?: string;
 }
 
 interface MenuParseDiagnostics {
@@ -488,6 +489,11 @@ export function MonthlyMenuBoard({ onScanTrayRequested }: MonthlyMenuBoardProps)
                         <span className="font-semibold text-foreground block truncate">
                           {item.foodItem.name}
                         </span>
+                        {item.sourceDish && (
+                          <span className="block truncate text-[10px] text-muted-foreground">
+                            Part of: {item.sourceDish}
+                          </span>
+                        )}
                         <span className="text-[10px] text-muted-foreground font-mono">
                           {item.foodItem.nutritionAvailable === false
                             ? 'Nutrition Not Available'
@@ -739,6 +745,11 @@ export function MonthlyMenuBoard({ onScanTrayRequested }: MonthlyMenuBoardProps)
                                     className="w-36 rounded border border-border bg-card p-1"
                                   />
                                 ) : row.dishName}
+                                {row.sourceDish && !isEditing && (
+                                  <span className="mt-0.5 block max-w-36 truncate text-[9px] text-muted-foreground">
+                                    From: {row.sourceDish}
+                                  </span>
+                                )}
                               </td>
                               <td className="p-2">
                                 <div className="flex items-center gap-1">
