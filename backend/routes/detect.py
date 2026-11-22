@@ -26,6 +26,7 @@ from services.portion_calibration_service import get_portion_settings, save_port
 from services.recommendation_service import RecommendationService
 from services.feedback_dataset_service import persist_feedback_asset
 from utils.auth_middleware import optional_jwt
+from utils.numeric import safe_float, safe_round
 from utils.response_helpers import api_response, error_response
 
 detect_bp = Blueprint("detect", __name__, url_prefix="/detect")
@@ -398,15 +399,24 @@ def detect_food_pipeline():
 
             mapped_food_name = mapping.get("mappedDish", det.get("foodClass"))
             est_weight = vol_info["estimatedWeight"]
-            detector_confidence = vol_info["detectorConfidence"]
+            detector_confidence = safe_float(vol_info.get("detectorConfidence"))
             confidence = detector_confidence
-            confidence_pct = round(detector_confidence * 100)
+            confidence_pct = safe_round(
+                detector_confidence * 100 if detector_confidence is not None else None,
+                0,
+            )
             is_count = vol_info.get("isCountBased", False)
             is_piece_based = vol_info.get("isPieceBased", False)
             do_not_ask = vol_info.get("doNotAskUser", False)
             piece_cnt = vol_info.get("pieceCount")
             detected_cnt = vol_info.get("detectedCount")
-            weight_display = vol_info.get("weightDisplay", f"{int(round(est_weight))}g")
+            weight_display = vol_info.get("weightDisplay")
+            if not isinstance(weight_display, str):
+                rounded_weight = safe_round(est_weight, 0)
+                weight_display = (
+                    f"{int(rounded_weight)}g"
+                    if rounded_weight is not None else "Not Available"
+                )
 
             # Proportional nutrition calculation using MAPPED DISH
             item_nutri = NutritionService.calculate_dish_nutrition(mapped_food_name, est_weight)
@@ -733,7 +743,7 @@ def detect_food_pipeline():
 
         return jsonify(response_payload), 200
 
-    except Exception as e:
-        import traceback
-        traceback.print_exc()
-        return error_response(f"AI Detection pipeline exception: {str(e)}", 500)
+    except Exception as exc:
+        db.session.rollback()
+        logger.exception("Detection pipeline failed")
+        return error_response(f"AI Detection pipeline exception: {str(exc)}", 500)

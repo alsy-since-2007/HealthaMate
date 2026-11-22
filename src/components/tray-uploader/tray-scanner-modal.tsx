@@ -144,6 +144,12 @@ const getNumber = (...values: unknown[]): number | undefined => {
   return undefined;
 };
 
+const safeRound = (value: number | null | undefined, digits = 0): number | undefined => {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return undefined;
+  const scale = 10 ** digits;
+  return Math.round(value * scale) / scale;
+};
+
 const normalizeNutrition = (value: unknown): TrayNutrition | undefined => {
   if (!isRecord(value)) return undefined;
   const nutrition: TrayNutrition = {};
@@ -1286,7 +1292,7 @@ export function TrayScannerModal({
                       />
                       <p className="text-[11px] text-muted-foreground">
                         Tray boundary: {predictionData.portionEstimation?.trayBoundaryRefined
-                          ? `${Math.round((predictionData.portionEstimation.trayBoundaryConfidence ?? 0) * 100)}% confidence`
+                        ? `${safeRound((predictionData.portionEstimation.trayBoundaryConfidence ?? 0) * 100) ?? 0}% confidence`
                           : 'not refined; full image used'}
                       </p>
                     </div>
@@ -1321,22 +1327,22 @@ export function TrayScannerModal({
                                   {pred.mappedDish || pred.mappedFoodItem?.name || detectedName}
                                 </span>
                                 <span className={`text-xs font-mono font-bold ${isLowConfidence ? 'text-amber-300' : 'text-emerald-300'}`}>
-                                  {confidence == null ? 'Not Available' : `${Math.round(confidence)}%`}
+                                  {confidence == null ? 'Not Available' : `${safeRound(confidence) ?? 'Not Available'}%`}
                                 </span>
                               </div>
                               <p className="text-[11px] text-theme-secondary">
                                 Estimated Weight: {typeof currentWeight === 'number' && Number.isFinite(currentWeight)
-                                  ? `${Math.round(currentWeight)} g`
+                                  ? `${safeRound(currentWeight) ?? 'Not Available'} g`
                                   : 'Not Available'}
                                 {' · '}Portion Confidence: {pred.portionConfidence == null
                                   ? 'Not Available'
-                                  : `${Math.round(pred.portionConfidence * 100)}%`}
+                                  : `${safeRound(pred.portionConfidence * 100) ?? 'Not Available'}%`}
                               </p>
                               {isPortionAdmin && portionDebugMode && (
                                 <p className="text-[10px] text-muted-foreground">
-                                  Depth: {pred.depthConfidence == null ? 'Not Available' : `${Math.round(pred.depthConfidence * 100)}%`}
-                                  {' · '}Volume: {pred.estimatedVolume == null ? 'Not Available' : `${pred.estimatedVolume.toFixed(1)} cm3`}
-                                  {' · '}Detector: {pred.detectorConfidence == null ? 'Not Available' : `${Math.round(pred.detectorConfidence * 100)}%`}
+                                  Depth: {pred.depthConfidence == null ? 'Not Available' : `${safeRound(pred.depthConfidence * 100) ?? 'Not Available'}%`}
+                                  {' · '}Volume: {pred.estimatedVolume == null ? 'Not Available' : `${safeRound(pred.estimatedVolume, 1) ?? 'Not Available'} cm3`}
+                                  {' · '}Detector: {pred.detectorConfidence == null ? 'Not Available' : `${safeRound(pred.detectorConfidence * 100) ?? 'Not Available'}%`}
                                 </p>
                               )}
 
@@ -1403,7 +1409,7 @@ export function TrayScannerModal({
                               {pred.reviewStatus === 'pending' && !isUnknownMenuItem && isLowConfidence && (
                                 <div className="rounded-lg border border-amber-500/30 bg-amber-950/20 p-3 space-y-2">
                                   <p className="text-xs text-amber-200">
-                                    Low confidence detection. Detected: {pred.mappedDish || detectedName} ({Math.round(confidence)}%). Please confirm.
+                                    Low confidence detection. Detected: {pred.mappedDish || detectedName} ({safeRound(confidence) ?? 'Not Available'}%). Please confirm.
                                   </p>
                                   <div className="flex flex-wrap gap-2">
                                     <button
@@ -1467,7 +1473,7 @@ export function TrayScannerModal({
                               <span className="mt-1 block text-sm font-bold text-foreground">
                                 {item.value == null
                                   ? 'Not Available'
-                                  : `${item.label === 'Calories' ? Math.round(item.value) : Math.round(item.value * 10) / 10} ${item.unit}`}
+                                  : `${safeRound(item.value, item.label === 'Calories' ? 0 : 1) ?? 'Not Available'} ${item.unit}`}
                               </span>
                             </div>
                           ))}

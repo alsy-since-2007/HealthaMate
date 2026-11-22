@@ -1,6 +1,7 @@
 import uuid
 from datetime import datetime, timezone
 from models import db
+from utils.numeric import safe_float, safe_round, safe_scaled_round
 
 
 class FoodItem(db.Model):
@@ -46,24 +47,28 @@ class FoodItem(db.Model):
     
     def calculate_nutrition_for_weight(self, weight_grams: float) -> dict:
         """Calculate proportional macros and micros for a custom portion weight."""
-        if not self.serving_size or self.serving_size <= 0:
+        weight = safe_float(weight_grams)
+        serving_size = safe_float(self.serving_size)
+        if weight is None:
+            ratio = None
+        elif serving_size is None or serving_size <= 0:
             ratio = 1.0
         else:
-            ratio = weight_grams / self.serving_size
+            ratio = weight / serving_size
             
         return {
             "foodName": self.name,
-            "servingWeight": round(weight_grams, 1),
-            "calories": round(self.calories * ratio),
-            "protein": round(self.protein * ratio, 1),
-            "carbohydrates": round(self.carbohydrates * ratio, 1),
-            "fat": round(self.fat * ratio, 1),
-            "fiber": round(self.fiber * ratio, 1),
-            "sodium": round(self.sodium * ratio, 1) if self.sodium else 0.0,
-            "potassium": round(self.potassium * ratio, 1) if self.potassium else 0.0,
-            "calcium": round(self.calcium * ratio, 1) if self.calcium else 0.0,
-            "iron": round(self.iron * ratio, 1) if self.iron else 0.0,
-            "sugar": round(self.sugar * ratio, 1) if self.sugar else 0.0,
+            "servingWeight": safe_round(weight, 1),
+            "calories": safe_scaled_round(self.calories, ratio, 0),
+            "protein": safe_scaled_round(self.protein, ratio, 1),
+            "carbohydrates": safe_scaled_round(self.carbohydrates, ratio, 1),
+            "fat": safe_scaled_round(self.fat, ratio, 1),
+            "fiber": safe_scaled_round(self.fiber, ratio, 1),
+            "sodium": safe_scaled_round(self.sodium, ratio, 1),
+            "potassium": safe_scaled_round(self.potassium, ratio, 1),
+            "calcium": safe_scaled_round(self.calcium, ratio, 1),
+            "iron": safe_scaled_round(self.iron, ratio, 1),
+            "sugar": safe_scaled_round(self.sugar, ratio, 1),
         }
     
     def to_dict(self) -> dict:
@@ -74,11 +79,11 @@ class FoodItem(db.Model):
             "dietType": self.diet_type,
             "servingSize": self.serving_size,
             "servingUnit": self.serving_unit,
-            "calories": round(self.calories),
-            "protein": round(self.protein, 1),
-            "carbohydrates": round(self.carbohydrates, 1),
-            "fat": round(self.fat, 1),
-            "fiber": round(self.fiber, 1),
+            "calories": safe_round(self.calories, 0),
+            "protein": safe_round(self.protein, 1),
+            "carbohydrates": safe_round(self.carbohydrates, 1),
+            "fat": safe_round(self.fat, 1),
+            "fiber": safe_round(self.fiber, 1),
             "nutritionAvailable": self.nutrition_available,
             "sodium": self.sodium,
             "potassium": self.potassium,

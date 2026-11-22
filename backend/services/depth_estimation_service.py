@@ -8,6 +8,8 @@ from typing import Any, Dict, List, Optional, Tuple
 import numpy as np
 from PIL import Image, ImageDraw, ImageOps
 
+from utils.numeric import safe_round
+
 logger = logging.getLogger(__name__)
 
 
@@ -287,13 +289,15 @@ class DepthEstimationService:
             width = float(coords.get("width", 0))
             height = float(coords.get("height", 0))
             if max(abs(x), abs(y), abs(width), abs(height)) <= 100:
-                left = round(x * image_width / 100)
-                top = round(y * image_height / 100)
-                right = round((x + width) * image_width / 100)
-                bottom = round((y + height) * image_height / 100)
+                left = int(safe_round(x * image_width / 100, 0) or 0)
+                top = int(safe_round(y * image_height / 100, 0) or 0)
+                right = int(safe_round((x + width) * image_width / 100, 0) or 0)
+                bottom = int(safe_round((y + height) * image_height / 100, 0) or 0)
             else:
-                left, top = round(x), round(y)
-                right, bottom = round(x + width), round(y + height)
+                left = int(safe_round(x, 0) or 0)
+                top = int(safe_round(y, 0) or 0)
+                right = int(safe_round(x + width, 0) or 0)
+                bottom = int(safe_round(y + height, 0) or 0)
         left = max(0, min(image_width, left))
         top = max(0, min(image_height, top))
         right = max(left, min(image_width, right))

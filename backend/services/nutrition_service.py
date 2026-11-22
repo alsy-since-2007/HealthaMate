@@ -2,6 +2,7 @@ import csv
 from pathlib import Path
 from typing import Dict, Any, List, Optional
 from models import FoodItem, NutritionData
+from utils.numeric import safe_float, safe_round
 
 
 class NutritionService:
@@ -80,6 +81,9 @@ class NutritionService:
 
     @classmethod
     def _estimate_from_food_category(cls, food_name: str, weight_grams: float) -> Optional[Dict[str, Any]]:
+        weight = safe_float(weight_grams)
+        if weight is None:
+            return None
         category = cls._generic_category(food_name)
         if not category:
             return None
@@ -100,100 +104,42 @@ class NutritionService:
         }
         estimated = {}
         for output_key, field_name in macro_fields.items():
-            per_100g = [
-                getattr(food, field_name) * 100 / food.serving_size
-                for food in valid_foods
-            ]
-            estimated[output_key] = sum(per_100g) / len(per_100g) * weight_grams / 100
+            per_100g = []
+            for food in valid_foods:
+                macro_value = safe_float(getattr(food, field_name, None))
+                serving_size = safe_float(food.serving_size)
+                if macro_value is not None and serving_size is not None and serving_size > 0:
+                    per_100g.append(macro_value * 100 / serving_size)
+            digits = 0 if output_key == "calories" else 1
+            estimated[output_key] = (
+                safe_round(sum(per_100g) / len(per_100g) * weight / 100, digits)
+                if per_100g else None
+            )
 
         return {
             "foodName": food_name,
             "category": category,
-            "weightGrams": round(weight_grams, 1),
-            "calories": round(estimated["calories"]),
-            "protein": round(estimated["protein"], 1),
-            "carbs": round(estimated["carbs"], 1),
-            "fat": round(estimated["fat"], 1),
-            "fiber": round(estimated["fiber"], 1),
-            "nutritionAvailable": True,
+            "weightGrams": safe_round(weight, 1),
+            **estimated,
+            "nutritionAvailable": all(value is not None for value in estimated.values()),
             "nutritionSource": "estimated",
             "isEstimated": True,
             "foodItemId": None,
         }
 
-    @classmethod
-    def calculate_dish_nutrition(
-        cls,
-        dish_name: str,
-        weight_grams: float,
-    ) -> Dict[str, Any]:
-        """Compute exact macros for a single dish and portion size."""
-        key = (dish_name or "").strip().lower()
-        cache = cls._load_csv_cache()
-        row = cache.get(key)
+    @staticmethod
+    def _scaled_value(value, ratio: float, digits: int):
+        numeric_value = safe_float(value)
+        if numeric_value is None:
+            return None
+        return safe_round(numeric_value * ratio, digits)
 
-        # 1. Check in database first
-        food = FoodItem.query.filter(FoodItem.name.ilike((dish_name or "").strip())).first()
-        if food and getattr(food, "nutrition_available", True):
-            ratio = weight_grams / (food.serving_size if food.serving_size > 0 else 100.0)
-            return {
-                "foodName": food.name,
-                "category": food.category,
-                "weightGrams": round(weight_grams, 1),
-                "calories": round(food.calories * ratio),
-                "protein": round(food.protein * ratio, 1),
-                "carbs": round(food.carbohydrates * ratio, 1),
-                "fat": round(food.fat * ratio, 1),
-                "fiber": round(food.fiber * ratio, 1),
-                "nutritionAvailable": True,
-                "nutritionSource": "food_database",
-                "sodium": round(food.sodium * ratio, 1) if food.sodium else 0.0,
-                "potassium": round(food.potassium * ratio, 1) if food.potassium else 0.0,
-                "foodItemId": food.id,
-            }
-        nutrition_record = NutritionData.query.filter(
-            NutritionData.food_name.ilike((dish_name or "").strip())
-        ).first()
-        if nutrition_record:
-            ratio = weight_grams / (nutrition_record.serving_size if nutrition_record.serving_size > 0 else 100.0)
-            return {
-                "foodName": nutrition_record.food_name,
-                "category": nutrition_record.category or "Dish",
-                "weightGrams": round(weight_grams, 1),
-                "calories": round(nutrition_record.calories * ratio),
-                "protein": round(nutrition_record.protein * ratio, 1),
-                "carbs": round(nutrition_record.carbs * ratio, 1),
-                "fat": round(nutrition_record.fat * ratio, 1),
-                "fiber": round(nutrition_record.fiber * ratio, 1),
-                "nutritionAvailable": True,
-                "nutritionSource": "food_database",
-                "foodItemId": food.id if food else None,
-            }
-
-        if row:
-            ratio = weight_grams / (row["serving_size"] if row["serving_size"] > 0 else 100.0)
-            return {
-                "foodName": row["food_name"],
-                "category": row.get("category", "Dish"),
-                "weightGrams": round(weight_grams, 1),
-                "calories": round(row["calories"] * ratio),
-                "protein": round(row["protein"] * ratio, 1),
-                "carbs": round(row["carbs"] * ratio, 1),
-                "fat": round(row["fat"] * ratio, 1),
-                "fiber": round(row["fiber"] * ratio, 1),
-                "nutritionAvailable": True,
-                "nutritionSource": "food_database",
-                "foodItemId": None,
-            }
-
-        estimate = cls._estimate_from_food_category(dish_name, weight_grams)
-        if estimate:
-            return estimate
-
+    @staticmethod
+    def _unavailable_nutrition(dish_name: str, weight_grams=None) -> Dict[str, Any]:
         return {
             "foodName": dish_name,
             "category": "Generic",
-            "weightGrams": round(weight_grams, 1),
+            "weightGrams": safe_round(weight_grams, 1),
             "calories": None,
             "protein": None,
             "carbs": None,
@@ -203,6 +149,97 @@ class NutritionService:
             "nutritionSource": "unavailable",
             "foodItemId": None,
         }
+
+    @classmethod
+    def calculate_dish_nutrition(
+        cls,
+        dish_name: str,
+        weight_grams: Optional[float],
+    ) -> Dict[str, Any]:
+        """Compute exact macros for a single dish and portion size."""
+        weight = safe_float(weight_grams)
+        if weight is None:
+            return cls._unavailable_nutrition(dish_name)
+
+        key = (dish_name or "").strip().lower()
+        cache = cls._load_csv_cache()
+        row = cache.get(key)
+
+        # 1. Check in database first
+        food = FoodItem.query.filter(FoodItem.name.ilike((dish_name or "").strip())).first()
+        if food and getattr(food, "nutrition_available", True):
+            serving_size = safe_float(food.serving_size)
+            ratio = weight / (serving_size if serving_size is not None and serving_size > 0 else 100.0)
+            nutrition_values = {
+                "calories": cls._scaled_value(food.calories, ratio, 0),
+                "protein": cls._scaled_value(food.protein, ratio, 1),
+                "carbs": cls._scaled_value(food.carbohydrates, ratio, 1),
+                "fat": cls._scaled_value(food.fat, ratio, 1),
+                "fiber": cls._scaled_value(food.fiber, ratio, 1),
+            }
+            return {
+                "foodName": food.name,
+                "category": food.category,
+                "weightGrams": safe_round(weight, 1),
+                **nutrition_values,
+                "nutritionAvailable": all(value is not None for value in nutrition_values.values()),
+                "nutritionSource": "food_database",
+                "sodium": cls._scaled_value(food.sodium, ratio, 1),
+                "potassium": cls._scaled_value(food.potassium, ratio, 1),
+                "foodItemId": food.id,
+            }
+        nutrition_record = NutritionData.query.filter(
+            NutritionData.food_name.ilike((dish_name or "").strip())
+        ).first()
+        if nutrition_record:
+            serving_size = safe_float(nutrition_record.serving_size)
+            ratio = weight / (
+                serving_size if serving_size is not None and serving_size > 0 else 100.0
+            )
+            nutrition_values = {
+                "calories": cls._scaled_value(nutrition_record.calories, ratio, 0),
+                "protein": cls._scaled_value(nutrition_record.protein, ratio, 1),
+                "carbs": cls._scaled_value(nutrition_record.carbs, ratio, 1),
+                "fat": cls._scaled_value(nutrition_record.fat, ratio, 1),
+                "fiber": cls._scaled_value(nutrition_record.fiber, ratio, 1),
+            }
+            return {
+                "foodName": nutrition_record.food_name,
+                "category": nutrition_record.category or "Dish",
+                "weightGrams": safe_round(weight, 1),
+                **nutrition_values,
+                "nutritionAvailable": all(value is not None for value in nutrition_values.values()),
+                "nutritionSource": "food_database",
+                "foodItemId": food.id if food else None,
+            }
+
+        if row:
+            serving_size = safe_float(row.get("serving_size"))
+            ratio = weight / (
+                serving_size if serving_size is not None and serving_size > 0 else 100.0
+            )
+            nutrition_values = {
+                "calories": cls._scaled_value(row.get("calories"), ratio, 0),
+                "protein": cls._scaled_value(row.get("protein"), ratio, 1),
+                "carbs": cls._scaled_value(row.get("carbs"), ratio, 1),
+                "fat": cls._scaled_value(row.get("fat"), ratio, 1),
+                "fiber": cls._scaled_value(row.get("fiber"), ratio, 1),
+            }
+            return {
+                "foodName": row["food_name"],
+                "category": row.get("category", "Dish"),
+                "weightGrams": safe_round(weight, 1),
+                **nutrition_values,
+                "nutritionAvailable": all(value is not None for value in nutrition_values.values()),
+                "nutritionSource": "food_database",
+                "foodItemId": None,
+            }
+
+        estimate = cls._estimate_from_food_category(dish_name, weight_grams)
+        if estimate:
+            return estimate
+
+        return cls._unavailable_nutrition(dish_name, weight)
 
     @classmethod
     def calculate_tray_nutrition(
@@ -234,7 +271,9 @@ class NutritionService:
 
         for item in dishes:
             name = item.get("dishName") or item.get("foodName") or item.get("foodClass", "Dish")
-            weight = float(item.get("weight") or item.get("estimatedWeight") or 100.0)
+            weight = safe_float(item.get("weight"))
+            if weight is None:
+                weight = safe_float(item.get("estimatedWeight"))
 
             nutri = cls.calculate_dish_nutrition(name, weight)
             # Copy over boxId / genericClass if present
@@ -251,18 +290,28 @@ class NutritionService:
             if not nutri.get("nutritionAvailable", True):
                 all_nutrition_available = False
                 continue
-            total_cal += nutri["calories"]
-            total_protein += nutri["protein"]
-            total_carbs += nutri["carbs"]
-            total_fat += nutri["fat"]
-            total_fiber += nutri["fiber"]
+            values = {
+                "calories": safe_float(nutri.get("calories")),
+                "protein": safe_float(nutri.get("protein")),
+                "carbs": safe_float(nutri.get("carbs")),
+                "fat": safe_float(nutri.get("fat")),
+                "fiber": safe_float(nutri.get("fiber")),
+            }
+            if any(value is None for value in values.values()):
+                all_nutrition_available = False
+                continue
+            total_cal += values["calories"]
+            total_protein += values["protein"]
+            total_carbs += values["carbs"]
+            total_fat += values["fat"]
+            total_fiber += values["fiber"]
 
         return {
-            "calories": round(total_cal) if all_nutrition_available else None,
-            "protein": round(total_protein, 1) if all_nutrition_available else None,
-            "carbs": round(total_carbs, 1) if all_nutrition_available else None,
-            "fat": round(total_fat, 1) if all_nutrition_available else None,
-            "fiber": round(total_fiber, 1) if all_nutrition_available else None,
+            "calories": safe_round(total_cal, 0) if all_nutrition_available else None,
+            "protein": safe_round(total_protein, 1) if all_nutrition_available else None,
+            "carbs": safe_round(total_carbs, 1) if all_nutrition_available else None,
+            "fat": safe_round(total_fat, 1) if all_nutrition_available else None,
+            "fiber": safe_round(total_fiber, 1) if all_nutrition_available else None,
             "nutritionAvailable": all_nutrition_available,
             "estimatedValuesUsed": estimated_values_used,
             "nutritionSource": (
