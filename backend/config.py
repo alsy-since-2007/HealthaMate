@@ -65,6 +65,17 @@ class Config:
 
     USE_MOCK_YOLO = os.getenv("USE_MOCK_YOLO", "false").lower() in ("true", "1", "yes")
     TRAY_CALIBRATION_MODEL = os.getenv("TRAY_CALIBRATION_MODEL", "IIM_SAMBALPUR_STANDARD_5_SLOT")
+    TRAY_LENGTH_CM = float(os.getenv("TRAY_LENGTH_CM", "35"))
+    TRAY_WIDTH_CM = float(os.getenv("TRAY_WIDTH_CM", "25"))
+    TRAY_DEPTH_CM = float(os.getenv("TRAY_DEPTH_CM", "3.2"))
+    TRAY_FALLBACK_FILL_RATIO = float(os.getenv("TRAY_FALLBACK_FILL_RATIO", "0.25"))
+    DEPTH_ANYTHING_MODEL_ID = os.getenv(
+        "DEPTH_ANYTHING_MODEL_ID",
+        "depth-anything/Depth-Anything-V2-Metric-Indoor-Small-hf",
+    )
+    DEPTH_ANYTHING_LOCAL_FILES_ONLY = os.getenv(
+        "DEPTH_ANYTHING_LOCAL_FILES_ONLY", "false"
+    ).lower() in ("true", "1", "yes")
     
     # CSV Data Paths
     NUTRITION_CSV_PATH = BASE_DIR / "database" / "nutrition_data.csv"

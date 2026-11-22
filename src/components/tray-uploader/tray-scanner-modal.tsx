@@ -64,6 +64,10 @@ interface TrayFoodPrediction {
   confidence?: number;
   confidencePercentage?: number;
   estimatedWeight?: number;
+  estimatedVolume?: number;
+  portionConfidence?: number;
+  depthConfidence?: number;
+  detectorConfidence?: number;
   calculatedNutrition?: TrayNutrition;
   mappedFoodItem?: {
     id?: string;
@@ -106,6 +110,22 @@ interface TrayPredictionData {
   imageUrl?: string;
   menuContextAvailable?: boolean;
   menuNotice?: string;
+  depthMapOverlay?: string;
+  portionEstimation?: {
+    depthModelAvailable?: boolean;
+    fallbackNotice?: string;
+    fallbackReason?: string;
+    trayBoundaryConfidence?: number;
+    trayBoundaryRefined?: boolean;
+  };
+}
+
+interface PortionSettings {
+  trayLengthCm: number;
+  trayWidthCm: number;
+  trayDepthCm: number;
+  fallbackFillRatio: number;
+  densities: Array<{ key: string; label: string; densityGPerCm3: number }>;
 }
 
 type JsonRecord = Record<string, unknown>;
@@ -209,6 +229,10 @@ const normalizePredictionResponse = (response: unknown): TrayPredictionData => {
       confidence: confidenceAsFraction,
       confidencePercentage: confidenceAsPercent,
       estimatedWeight: getNumber(item.estimatedWeight, item.estimatedPortion, item.portion, item.weight),
+      estimatedVolume: getNumber(item.estimatedVolume, item.volumeCm3, item.volume_cm3),
+      portionConfidence: getNumber(item.portionConfidence, item.portion_confidence),
+      depthConfidence: getNumber(item.depthConfidence, item.depth_confidence),
+      detectorConfidence: getNumber(item.detectorConfidence, item.detector_confidence),
       calculatedNutrition: normalizeNutrition(item.calculatedNutrition ?? item.nutrition ?? item.macros),
       mappedFoodItem: mappedFoodItem
         ? {
@@ -284,6 +308,16 @@ const normalizePredictionResponse = (response: unknown): TrayPredictionData => {
       ? data.menuContextAvailable
       : undefined,
     menuNotice: getString(data.menuNotice),
+    depthMapOverlay: getString(data.debugDepthMapOverlay),
+    portionEstimation: isRecord(data.portionEstimation)
+      ? {
+          depthModelAvailable: data.portionEstimation.depthModelAvailable === true,
+          fallbackNotice: getString(data.portionEstimation.fallbackNotice),
+          fallbackReason: getString(data.portionEstimation.fallbackReason),
+          trayBoundaryConfidence: getNumber(data.portionEstimation.trayBoundaryConfidence),
+          trayBoundaryRefined: data.portionEstimation.trayBoundaryRefined === true,
+        }
+      : undefined,
   };
 };
 
@@ -321,7 +355,8 @@ export function TrayScannerModal({
   onClose,
   onMealLogged
 }: TrayScannerModalProps) {
-  const { sessionToken } = useAppStore();
+  const { sessionToken, currentUser } = useAppStore();
+  const isPortionAdmin = currentUser?.role === 'ADMIN' || currentUser?.role === 'MESS_MANAGER';
 
   // Input source: camera or gallery upload
   const [sourceMode, setSourceMode] = useState<'CAMERA' | 'UPLOAD'>('UPLOAD');
@@ -347,6 +382,13 @@ export function TrayScannerModal({
   const [showAddMissingModal, setShowAddMissingModal] = useState(false);
   const [customDishName, setCustomDishName] = useState('');
   const [customDishWeight, setCustomDishWeight] = useState(0);
+  const [portionDebugMode, setPortionDebugMode] = useState(false);
+  const [portionSettings, setPortionSettings] = useState<PortionSettings | null>(null);
+  const [portionSettingsOpen, setPortionSettingsOpen] = useState(false);
+  const [portionSettingsSaving, setPortionSettingsSaving] = useState(false);
+  const [portionSettingsError, setPortionSettingsError] = useState<string | null>(null);
+  const [newDensityLabel, setNewDensityLabel] = useState('');
+  const [newDensityValue, setNewDensityValue] = useState('');
 
   // Camera stream refs
   const videoRef = useRef<HTMLVideoElement | null>(null);
@@ -362,6 +404,104 @@ export function TrayScannerModal({
       }
     };
   }, [cameraStream]);
+
+  useEffect(() => {
+    if (!isOpen || !isPortionAdmin || !sessionToken) return;
+    let active = true;
+    fetch('/api/detect/portion-settings', {
+      headers: { Authorization: `Bearer ${sessionToken}` },
+      cache: 'no-store',
+    })
+      .then(async (response) => {
+        const body = await response.json();
+        if (!response.ok || body?.success === false) {
+          throw new Error(body?.error || 'Unable to load portion settings.');
+        }
+        return body.data;
+      })
+      .then((settings: unknown) => {
+        if (!active || !isRecord(settings)) return;
+        const densities = Array.isArray(settings.densities)
+          ? settings.densities.flatMap((entry) => {
+              if (!isRecord(entry)) return [];
+              const key = getString(entry.key);
+              const label = getString(entry.label);
+              const density = getNumber(entry.densityGPerCm3);
+              return key && label && density != null
+                ? [{ key, label, densityGPerCm3: density }]
+                : [];
+            })
+          : [];
+        setPortionSettings({
+          trayLengthCm: getNumber(settings.trayLengthCm) ?? 35,
+          trayWidthCm: getNumber(settings.trayWidthCm) ?? 25,
+          trayDepthCm: getNumber(settings.trayDepthCm) ?? 3.2,
+          fallbackFillRatio: getNumber(settings.fallbackFillRatio) ?? 0.25,
+          densities,
+        });
+      })
+      .catch((error: unknown) => {
+        if (active) {
+          setPortionSettingsError(
+            error instanceof Error ? error.message : 'Unable to load portion settings.'
+          );
+        }
+      });
+    return () => {
+      active = false;
+    };
+  }, [isOpen, isPortionAdmin, sessionToken]);
+
+  const savePortionSettings = async () => {
+    if (!portionSettings || !sessionToken) return;
+    setPortionSettingsSaving(true);
+    setPortionSettingsError(null);
+    try {
+      const response = await fetch('/api/detect/portion-settings', {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${sessionToken}`,
+        },
+        body: JSON.stringify(portionSettings),
+      });
+      const body = await response.json();
+      if (!response.ok || body?.success === false) {
+        throw new Error(body?.error || 'Unable to save portion settings.');
+      }
+      setPortionSettings(body.data);
+    } catch (error) {
+      setPortionSettingsError(
+        error instanceof Error ? error.message : 'Unable to save portion settings.'
+      );
+    } finally {
+      setPortionSettingsSaving(false);
+    }
+  };
+
+  const addCustomDensity = () => {
+    if (!portionSettings || !newDensityLabel.trim()) return;
+    const key = newDensityLabel.trim().toLowerCase().replace(/[^a-z0-9]+/g, '-');
+    const density = Number(newDensityValue);
+    if (!Number.isFinite(density) || density < 0.1 || density > 2.5) {
+      setPortionSettingsError('Custom density must be between 0.1 and 2.5 g/cm3.');
+      return;
+    }
+    if (portionSettings.densities.some((entry) => entry.key === key)) {
+      setPortionSettingsError('A density entry with that label already exists.');
+      return;
+    }
+    setPortionSettings({
+      ...portionSettings,
+      densities: [
+        ...portionSettings.densities,
+        { key, label: newDensityLabel.trim(), densityGPerCm3: density },
+      ],
+    });
+    setNewDensityLabel('');
+    setNewDensityValue('');
+    setPortionSettingsError(null);
+  };
 
   // Start live camera
   const startCamera = async () => {
@@ -474,7 +614,8 @@ export function TrayScannerModal({
         body: JSON.stringify({
           mealType: mType,
           imageUrl: imgUrl,
-          saveToHistory: false
+          saveToHistory: false,
+          debugMode: isPortionAdmin && portionDebugMode,
         })
       });
       await new Promise((resolve) => setTimeout(resolve, 600));
@@ -925,6 +1066,127 @@ export function TrayScannerModal({
                 ))}
               </div>
 
+              {isPortionAdmin && (
+                <section className="space-y-3 rounded-xl border border-emerald-500/25 bg-emerald-950/10 p-3">
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <label className="flex items-center gap-2 text-xs font-medium text-foreground">
+                      <input
+                        type="checkbox"
+                        checked={portionDebugMode}
+                        onChange={(event) => setPortionDebugMode(event.target.checked)}
+                        className="accent-emerald-500"
+                      />
+                      Show portion debug overlay
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() => setPortionSettingsOpen((open) => !open)}
+                      className="rounded-lg border border-border px-3 py-1.5 text-xs font-semibold text-theme-secondary hover:bg-muted"
+                    >
+                      {portionSettingsOpen ? 'Hide calibration settings' : 'Portion calibration settings'}
+                    </button>
+                  </div>
+                  {portionSettingsOpen && (
+                    portionSettings ? (
+                      <div className="space-y-3 border-t border-border pt-3">
+                        <p className="text-[11px] text-muted-foreground">
+                          Uses the full image as the tray area. A detected tray boundary refines this only above 90% confidence.
+                        </p>
+                        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                          {([
+                            ['trayLengthCm', 'Tray length (cm)'],
+                            ['trayWidthCm', 'Tray width (cm)'],
+                            ['trayDepthCm', 'Tray depth (cm)'],
+                            ['fallbackFillRatio', 'Fallback fill ratio'],
+                          ] as const).map(([field, label]) => (
+                            <label key={field} className="text-[10px] text-muted-foreground">
+                              {label}
+                              <input
+                                type="number"
+                                min={field === 'fallbackFillRatio' ? '0.01' : '0.5'}
+                                step={field === 'fallbackFillRatio' ? '0.01' : '0.1'}
+                                value={portionSettings[field]}
+                                onChange={(event) => setPortionSettings((current) => current && ({
+                                  ...current,
+                                  [field]: Number(event.target.value),
+                                }))}
+                                className="mt-1 w-full rounded border border-border bg-card px-2 py-1.5 text-xs text-foreground"
+                              />
+                            </label>
+                          ))}
+                        </div>
+                        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                          {portionSettings.densities.map((density, index) => (
+                            <label key={density.key} className="flex items-center justify-between gap-2 text-[11px] text-muted-foreground">
+                              <span>{density.label} (g/cm3)</span>
+                              <input
+                                type="number"
+                                min="0.1"
+                                max="2.5"
+                                step="0.01"
+                                value={density.densityGPerCm3}
+                                onChange={(event) => setPortionSettings((current) => current && ({
+                                  ...current,
+                                  densities: current.densities.map((item, itemIndex) => itemIndex === index
+                                    ? { ...item, densityGPerCm3: Number(event.target.value) }
+                                    : item),
+                                }))}
+                                className="w-24 rounded border border-border bg-card px-2 py-1.5 text-xs text-foreground"
+                              />
+                            </label>
+                          ))}
+                        </div>
+                        <div className="flex flex-wrap items-end gap-2">
+                          <label className="min-w-36 flex-1 text-[10px] text-muted-foreground">
+                            Custom food density
+                            <input
+                              value={newDensityLabel}
+                              onChange={(event) => setNewDensityLabel(event.target.value)}
+                              placeholder="e.g. idli"
+                              className="mt-1 w-full rounded border border-border bg-card px-2 py-1.5 text-xs text-foreground"
+                            />
+                          </label>
+                          <label className="text-[10px] text-muted-foreground">
+                            g/cm3
+                            <input
+                              type="number"
+                              min="0.1"
+                              max="2.5"
+                              step="0.01"
+                              value={newDensityValue}
+                              onChange={(event) => setNewDensityValue(event.target.value)}
+                              className="mt-1 w-24 rounded border border-border bg-card px-2 py-1.5 text-xs text-foreground"
+                            />
+                          </label>
+                          <button
+                            type="button"
+                            onClick={addCustomDensity}
+                            className="rounded border border-border px-2.5 py-1.5 text-xs text-foreground"
+                          >
+                            Add
+                          </button>
+                          <button
+                            type="button"
+                            onClick={savePortionSettings}
+                            disabled={portionSettingsSaving}
+                            className="rounded bg-emerald-500 px-3 py-1.5 text-xs font-semibold text-black disabled:opacity-50"
+                          >
+                            {portionSettingsSaving ? 'Saving…' : 'Save settings'}
+                          </button>
+                        </div>
+                        {portionSettingsError && (
+                          <p role="alert" className="text-xs text-rose-300">{portionSettingsError}</p>
+                        )}
+                      </div>
+                    ) : (
+                      <p className="text-xs text-muted-foreground">
+                        {portionSettingsError || 'Loading portion calibration settings…'}
+                      </p>
+                    )
+                  )}
+                </section>
+              )}
+
               {/* Viewport: Live Camera Video OR Selected Tray Image Preview */}
               <div className="relative rounded-2xl overflow-hidden border border-border bg-black/80 aspect-[16/10] sm:aspect-[21/9] max-h-[300px] flex items-center justify-center group">
                 {sourceMode === 'CAMERA' ? (
@@ -1009,6 +1271,26 @@ export function TrayScannerModal({
                       {predictionData.menuNotice || 'No active menu found. Using generic food recognition.'}
                     </p>
                   )}
+                  {predictionData.portionEstimation?.fallbackNotice && (
+                    <p className="rounded-xl border border-amber-500/30 bg-amber-950/20 px-4 py-3 text-xs text-amber-200">
+                      {predictionData.portionEstimation.fallbackNotice}
+                    </p>
+                  )}
+                  {isPortionAdmin && portionDebugMode && predictionData.depthMapOverlay && (
+                    <div className="space-y-2 rounded-xl border border-emerald-500/30 bg-muted p-3">
+                      <p className="text-xs font-semibold text-emerald-200">Depth Map Overlay and Detection Boundaries</p>
+                      <img
+                        src={predictionData.depthMapOverlay}
+                        alt="Depth map overlay with food detection boundaries"
+                        className="max-h-72 w-full rounded-lg object-contain"
+                      />
+                      <p className="text-[11px] text-muted-foreground">
+                        Tray boundary: {predictionData.portionEstimation?.trayBoundaryRefined
+                          ? `${Math.round((predictionData.portionEstimation.trayBoundaryConfidence ?? 0) * 100)}% confidence`
+                          : 'not refined; full image used'}
+                      </p>
+                    </div>
+                  )}
                   <div className="flex items-center justify-between border-b border-border pb-2">
                     <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Detected Foods</span>
                   </div>
@@ -1031,6 +1313,7 @@ export function TrayScannerModal({
                             !pred.requiresMenuChoice;
                           const isLowConfidence = confidence != null && confidence < 75 && !pred.doNotAskUser;
                           const detectedName = pred.foodClass || pred.detectedClass || pred.mappedDish || 'Food';
+                          const currentWeight = weights[pred.boxId] ?? pred.estimatedWeight;
                           return (
                             <div key={pred.boxId} className="rounded-xl border border-border bg-muted px-4 py-3 space-y-3">
                               <div className="flex items-center justify-between">
@@ -1041,6 +1324,21 @@ export function TrayScannerModal({
                                   {confidence == null ? 'Not Available' : `${Math.round(confidence)}%`}
                                 </span>
                               </div>
+                              <p className="text-[11px] text-theme-secondary">
+                                Estimated Weight: {typeof currentWeight === 'number' && Number.isFinite(currentWeight)
+                                  ? `${Math.round(currentWeight)} g`
+                                  : 'Not Available'}
+                                {' · '}Portion Confidence: {pred.portionConfidence == null
+                                  ? 'Not Available'
+                                  : `${Math.round(pred.portionConfidence * 100)}%`}
+                              </p>
+                              {isPortionAdmin && portionDebugMode && (
+                                <p className="text-[10px] text-muted-foreground">
+                                  Depth: {pred.depthConfidence == null ? 'Not Available' : `${Math.round(pred.depthConfidence * 100)}%`}
+                                  {' · '}Volume: {pred.estimatedVolume == null ? 'Not Available' : `${pred.estimatedVolume.toFixed(1)} cm3`}
+                                  {' · '}Detector: {pred.detectorConfidence == null ? 'Not Available' : `${Math.round(pred.detectorConfidence * 100)}%`}
+                                </p>
+                              )}
 
                               {pred.reviewStatus === 'pending' && isUnknownMenuItem && (
                                 <div className="rounded-lg border border-amber-500/30 bg-amber-950/20 p-3 space-y-2">

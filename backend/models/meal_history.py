@@ -109,6 +109,10 @@ class DetectedMeal(db.Model):
     # Geometric, Vision & Segmentation Properties
     depth_mm = db.Column(db.Float, default=0.0)
     area_cm2 = db.Column(db.Float, default=0.0)
+    estimated_volume_cm3 = db.Column(db.Float, nullable=True)
+    portion_confidence = db.Column(db.Float, nullable=True)
+    depth_confidence = db.Column(db.Float, nullable=True)
+    detector_confidence = db.Column(db.Float, nullable=True)
     bounding_box = db.Column(db.Text, nullable=True)  # JSON coordinates {x, y, width, height}
     mask_data = db.Column(db.Text, nullable=True)     # JSON segmentation mask {polygon, pixels, coveragePercentage}
     
@@ -153,6 +157,10 @@ class DetectedMeal(db.Model):
             "fiber": round(self.fiber, 1) if self.fiber is not None else None,
             "depthMm": round(self.depth_mm, 1) if self.depth_mm else None,
             "areaCm2": round(self.area_cm2, 1) if self.area_cm2 else None,
+            "estimatedVolume": round(self.estimated_volume_cm3, 1) if self.estimated_volume_cm3 is not None else None,
+            "portionConfidence": round(self.portion_confidence, 3) if self.portion_confidence is not None else None,
+            "depthConfidence": round(self.depth_confidence, 3) if self.depth_confidence is not None else None,
+            "detectorConfidence": round(self.detector_confidence, 3) if self.detector_confidence is not None else None,
             "boundingBox": bbox,
             "maskData": mask,
         }

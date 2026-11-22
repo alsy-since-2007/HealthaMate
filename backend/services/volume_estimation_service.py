@@ -1,53 +1,67 @@
-from typing import List, Dict, Any, Optional
-from services.special_food_rules_service import SpecialFoodRulesService
+import re
+from typing import Any, Dict, List, Optional
+
+import numpy as np
 
 
-# Standard IIM Sambalpur 5-Slot Tray Calibration Specifications
-TRAY_SPECIFICATIONS = {
-    "model": "IIM_SAMBALPUR_STANDARD_5_SLOT",
-    "material": "Food-Grade Stainless Steel 304",
-    "dimensionsCm": {
-        "length": 35.0,
-        "width": 26.0,
-        "depth": 3.2,
-    },
-    "compartments": {
-        "comp_large_rice": {"label": "Primary Carbohydrate Slot (Rice/Biryani)", "areaCm2": 240.0, "density": 0.85, "maxDepthMm": 30.0},
-        "comp_top_dal": {"label": "Top Left Circular Katori (Dal/Sambar)", "areaCm2": 85.0, "density": 1.02, "maxDepthMm": 28.0},
-        "comp_top_sabji": {"label": "Top Center Katori (Paneer/Vegetable)", "areaCm2": 95.0, "density": 0.95, "maxDepthMm": 28.0},
-        "comp_top_curd": {"label": "Top Right Katori (Curd/Dessert/Salad)", "areaCm2": 80.0, "density": 1.05, "maxDepthMm": 26.0},
-        "comp_side_bread": {"label": "Side Rectangular Slot (Roti/Phulka)", "areaCm2": 150.0, "density": 0.45, "maxDepthMm": 20.0},
-    },
-}
-
-# Dish Density Reference Table (g/cm3)
-FOOD_DENSITIES = {
-    "rice": 0.85,
-    "biryani": 0.88,
-    "pulao": 0.86,
-    "dal": 1.02,
-    "sambar": 1.01,
-    "curry": 0.95,
-    "vegetable": 0.95,
-    "paneer": 0.98,
-    "roti": 0.45,
-    "bread": 0.45,
-    "curd": 1.05,
-    "raita": 1.03,
-    "salad": 0.55,
-    "egg": 1.04,
-    "chicken": 1.05,
-    "papad": 0.35,
-    "tea": 1.00,
-}
+DEFAULT_FOOD_DENSITIES = [
+    {"key": "rice", "label": "Rice", "densityGPerCm3": 0.85},
+    {"key": "dal", "label": "Dal", "densityGPerCm3": 1.05},
+    {"key": "sabji", "label": "Sabji", "densityGPerCm3": 0.90},
+    {"key": "salad", "label": "Salad", "densityGPerCm3": 0.45},
+    {"key": "roti", "label": "Roti", "densityGPerCm3": 0.75},
+    {"key": "paneer", "label": "Paneer Dish", "densityGPerCm3": 1.02},
+    {"key": "chicken", "label": "Chicken Dish", "densityGPerCm3": 1.08},
+    {"key": "biryani", "label": "Biryani", "densityGPerCm3": 0.82},
+    {"key": "curd", "label": "Curd", "densityGPerCm3": 1.03},
+    {"key": "chutney", "label": "Chutney", "densityGPerCm3": 0.95},
+    {"key": "default", "label": "Other Food", "densityGPerCm3": 1.0},
+]
 
 
 class VolumeEstimationService:
-    """Volume and Mass Estimation Engine (Module 5).
-    Combines 2D pixel area segmentation, 3D depth maps, and known stainless steel tray
-    compartment dimensions to calculate the physical volume (cm³) and weight (grams).
-    Includes calibrated estimation confidence scores.
-    """
+    """Convert calibrated food area and estimated depth into volume and mass."""
+
+    @staticmethod
+    def _normalize_key(value: Any) -> str:
+        return re.sub(r"[^a-z0-9]+", " ", str(value or "").lower()).strip()
+
+    @classmethod
+    def _density_for(
+        cls,
+        food_name: str,
+        category: str,
+        density_table: Optional[List[Dict[str, Any]]],
+    ) -> float:
+        table = density_table or DEFAULT_FOOD_DENSITIES
+        by_key = {
+            cls._normalize_key(row.get("key")): float(
+                row.get("densityGPerCm3", row.get("density_g_per_cm3", 1.0))
+            )
+            for row in table
+        }
+        name = cls._normalize_key(food_name)
+        category_key = cls._normalize_key(category)
+        match_order = (
+            ("biryani", ("biryani",)),
+            ("rice", ("rice", "pulao")),
+            ("dal", ("dal", "lentil", "sambar", "sambhar")),
+            ("salad", ("salad",)),
+            ("roti", ("roti", "chapati", "paratha", "phulka", "naan", "bread")),
+            ("paneer", ("paneer",)),
+            ("chicken", ("chicken", "mutton", "fish", "meat")),
+            ("curd", ("curd", "dahi", "raita", "chaach", "yogurt")),
+            ("chutney", ("chutney",)),
+            ("sabji", ("sabji", "sabji", "vegetable", "curry", "bhaji")),
+        )
+        for key, terms in match_order:
+            if any(term in name or term in category_key for term in terms):
+                if key in by_key:
+                    return by_key[key]
+        for key, density in by_key.items():
+            if key and key != "other food" and key in name:
+                return density
+        return by_key.get("default", 1.0)
 
     @classmethod
     def estimate_volumes_and_weights(
@@ -55,149 +69,103 @@ class VolumeEstimationService:
         segmented_items: List[Dict[str, Any]],
         depth_items: List[Dict[str, Any]],
         user_counts: Optional[Dict[str, int]] = None,
+        food_metadata: Optional[Dict[str, Dict[str, Any]]] = None,
+        density_table: Optional[List[Dict[str, Any]]] = None,
+        fallback_fill_ratio: float = 0.25,
+        tray_depth_cm: float = 3.2,
     ) -> List[Dict[str, Any]]:
-        """Compute volumetric quantity, mass, and confidence score for each dish on the tray."""
         user_counts = user_counts or {}
-        depth_by_box = {d["boxId"]: d for d in depth_items if "boxId" in d}
-        volume_results = []
+        food_metadata = food_metadata or {}
+        depth_by_box = {item.get("boxId"): item for item in depth_items}
+        results = []
 
-        for seg in segmented_items:
-            box_id = seg.get("boxId")
-            food_class = (seg.get("foodClass") or "rice").lower()
-            area_cm2 = seg.get("areaCm2", 100.0)
-
-            # 1. Roti, Paratha, Kulcha, Phulka -> Count (Ask Once)
-            if SpecialFoodRulesService.is_count_based(food_class):
-                piece_count = user_counts.get(box_id) or user_counts.get(food_class) or 2
-                count_calc = SpecialFoodRulesService.calculate_from_count(food_class, piece_count)
-                
-                volume_results.append({
-                    "boxId": box_id,
-                    "foodClass": seg.get("foodClass"),
-                    "areaCm2": round(area_cm2, 1),
-                    "depthMm": 12.0,
-                    "volumeCm3": round(count_calc["totalWeightGrams"] / 0.45, 1),
-                    "densityGperCm3": 0.45,
-                    "estimatedWeight": count_calc["totalWeightGrams"],
-                    "unit": "pieces",
-                    "confidence": 0.95,
-                    "confidencePercentage": 95,
-                    "isCountBased": True,
-                    "pieceCount": piece_count,
-                    "calibrationTray": TRAY_SPECIFICATIONS["model"],
-                    "estimationMethod": "COUNT_BASED_ROTI_ASK_ONCE",
-                })
-                continue
-
-            # 2. Piece-Based Dishes: Chicken, Paneer, Kofta, Pakora, Egg (AUTOMATED - DO NOT ASK USER)
-            if SpecialFoodRulesService.is_piece_based(food_class):
-                depth_meta = depth_by_box.get(box_id, {})
-                depth_mm = depth_meta.get("estimatedDepthMm", 25.0)
-                detected_cnt = seg.get("pieceCount") or seg.get("detectedCount") or user_counts.get(box_id)
-                piece_calc = SpecialFoodRulesService.calculate_piece_based_quantity(
-                    food_class,
-                    detected_count=detected_cnt,
-                    area_cm2=area_cm2,
-                    depth_mm=depth_mm,
-                )
-
-                volume_results.append({
-                    "boxId": box_id,
-                    "foodClass": seg.get("foodClass"),
-                    "areaCm2": round(area_cm2, 1),
-                    "depthMm": round(depth_mm, 1),
-                    "volumeCm3": round(piece_calc["estimatedWeight"] / 1.0, 1),
-                    "densityGperCm3": 1.0,
-                    "estimatedWeight": piece_calc["estimatedWeight"],
-                    "unit": "pieces",
-                    "confidence": piece_calc["confidence"],
-                    "confidencePercentage": piece_calc["confidencePercentage"],
-                    "isPieceBased": True,
-                    "isCountBased": True,
-                    "doNotAskUser": True,
-                    "pieceCount": piece_calc["pieceCount"],
-                    "detectedCount": piece_calc["detectedCount"],
-                    "averagePieceWeight": piece_calc["averagePieceWeight"],
-                    "errorMargin": piece_calc["errorMargin"],
-                    "errorPercentage": piece_calc["errorPercentage"],
-                    "errorRange": piece_calc["errorRange"],
-                    "weightDisplay": piece_calc["weightDisplay"],
-                    "calibrationTray": TRAY_SPECIFICATIONS["model"],
-                    "estimationMethod": "PIECE_BASED_AUTOMATED",
-                })
-                continue
-
-            # Standard Volumetric Pipeline Setup for Bulk Foods
-            depth_meta = depth_by_box.get(box_id, {})
-            depth_mm = depth_meta.get("estimatedDepthMm", 20.0)
-            depth_cm = depth_mm / 10.0
-
-            # 7. Rice, Biryani, Pulao -> Pure Volume (bulk density 0.85)
-            if "rice" in food_class or "biryani" in food_class or "pulao" in food_class:
-                volume_cm3 = area_cm2 * depth_cm * 0.85  # dome mound factor
-                density = 0.85
-                raw_weight = volume_cm3 * density
-                calibrated_weight = max(130.0, min(260.0, raw_weight))
-
-                volume_results.append({
-                    "boxId": box_id,
-                    "foodClass": seg.get("foodClass"),
-                    "areaCm2": round(area_cm2, 1),
-                    "depthMm": round(depth_mm, 1),
-                    "volumeCm3": round(volume_cm3, 1),
-                    "densityGperCm3": density,
-                    "estimatedWeight": round(calibrated_weight, 1),
-                    "unit": "bowls",
-                    "confidence": 0.95,
-                    "confidencePercentage": 95,
-                    "isCountBased": False,
-                    "estimationMethod": "RICE_BULK_VOLUME",
-                })
-                continue
-
-            # 8. Dal & Sambar -> Pure Volume (liquid meniscus density 1.02)
-            if "dal" in food_class or "sambar" in food_class:
-                volume_cm3 = area_cm2 * depth_cm * 0.95  # planar liquid meniscus
-                density = 1.02
-                raw_weight = volume_cm3 * density
-                calibrated_weight = max(100.0, min(180.0, raw_weight))
-
-                volume_results.append({
-                    "boxId": box_id,
-                    "foodClass": seg.get("foodClass"),
-                    "areaCm2": round(area_cm2, 1),
-                    "depthMm": round(depth_mm, 1),
-                    "volumeCm3": round(volume_cm3, 1),
-                    "densityGperCm3": density,
-                    "estimatedWeight": round(calibrated_weight, 1),
-                    "unit": "katori",
-                    "confidence": 0.91,
-                    "confidencePercentage": 91,
-                    "isCountBased": False,
-                    "estimationMethod": "DAL_LIQUID_VOLUME",
-                })
-                continue
-
-            # 9. Generic Gravy / Curry -> Pure Volume (density 0.95)
-            density = 0.95
-            is_liquid = any(l in food_class for l in ["curd", "raita", "tea", "gravy", "curry"])
-            form_factor = 0.95 if is_liquid else 0.80
-            volume_cm3 = area_cm2 * depth_cm * form_factor
-            raw_weight = volume_cm3 * density
-            calibrated_weight = max(70.0, min(160.0, raw_weight))
-
-            volume_results.append({
+        for segment in segmented_items:
+            box_id = segment.get("boxId")
+            depth_info = depth_by_box.get(box_id, {})
+            metadata = food_metadata.get(box_id, {})
+            food_class = segment.get("foodClass") or depth_info.get("foodClass") or ""
+            food_item = metadata.get("foodItem")
+            food_name = (
+                metadata.get("mappedDish")
+                or getattr(food_item, "name", None)
+                or food_class
+            )
+            category = metadata.get("dishCategory") or segment.get("category") or ""
+            area_value = depth_info.get("areaCm2")
+            if area_value is None:
+                area_value = segment.get("areaCm2", 0.0)
+            area_cm2 = max(0.0, float(area_value))
+            model_depth_cm = depth_info.get("averageDepthCm")
+            depth_confidence = float(depth_info.get("depthConfidence") or 0.0)
+            used_fallback = (
+                model_depth_cm is None
+                or not depth_info.get("modelAvailable", model_depth_cm is not None)
+                or depth_confidence <= 0.05
+            )
+            depth_cm = (
+                max(0.0, float(model_depth_cm))
+                if not used_fallback
+                else max(0.0, float(tray_depth_cm) * float(fallback_fill_ratio))
+            )
+            volume_cm3 = area_cm2 * depth_cm
+            density = cls._density_for(food_name, category, density_table)
+            weight_g = volume_cm3 * density
+            detector_confidence = float(
+                depth_info.get("detectorConfidence")
+                or metadata.get("detectorConfidence")
+                or 0.0
+            )
+            pixel_area = float(depth_info.get("foodAreaPixels") or 0.0)
+            pixel_coverage = float(depth_info.get("pixelCoverage") or 0.0)
+            coverage_quality = (
+                min(1.0, np.sqrt(pixel_coverage / 0.1))
+                * min(1.0, np.sqrt(pixel_area / 10000.0))
+                if pixel_area > 0 else 0.0
+            )
+            portion_confidence = (
+                0.45 * detector_confidence
+                + 0.40 * depth_confidence
+                + 0.15 * coverage_quality
+            )
+            results.append({
                 "boxId": box_id,
-                "foodClass": seg.get("foodClass"),
-                "areaCm2": round(area_cm2, 1),
-                "depthMm": round(depth_mm, 1),
-                "volumeCm3": round(volume_cm3, 1),
-                "densityGperCm3": density,
-                "estimatedWeight": round(calibrated_weight, 1),
-                "unit": "katori" if is_liquid else "g",
-                "confidence": 0.88,
-                "confidencePercentage": 88,
+                "foodClass": food_class,
+                "areaCm2": round(area_cm2, 2),
+                "depthMm": round(depth_cm * 10, 2),
+                "averageDepthCm": round(depth_cm, 3),
+                "maxDepthCm": depth_info.get("maxDepthCm"),
+                "foodAreaPixels": int(pixel_area),
+                "pixelCoverage": pixel_coverage,
+                "volumeCm3": round(volume_cm3, 2),
+                "densityGperCm3": round(density, 3),
+                "estimatedWeight": round(weight_g, 1),
+                "detectorConfidence": round(detector_confidence, 4),
+                "depthConfidence": round(depth_confidence, 4),
+                "portionConfidence": round(float(np.clip(portion_confidence, 0.0, 1.0)), 4),
+                "confidence": round(float(np.clip(portion_confidence, 0.0, 1.0)), 4),
+                "confidencePercentage": round(
+                    float(np.clip(portion_confidence, 0.0, 1.0)) * 100
+                ),
                 "isCountBased": False,
-                "estimationMethod": "GRAVY_VOLUME",
+                "estimationMethod": (
+                    "AREA_ONLY_FALLBACK" if used_fallback else "DEPTH_ANYTHING_V2_VOLUME"
+                ),
+                "fallbackNotice": (
+                    (
+                        "Depth model unavailable. Using fallback portion estimation."
+                        if not depth_info.get("modelAvailable", False)
+                        else "Depth estimate unreliable. Using fallback portion estimation."
+                    )
+                    if used_fallback else None
+                ),
+                "fallbackReason": (
+                    depth_info.get("depthWarning")
+                    or (
+                        "Depth model unavailable."
+                        if used_fallback and not depth_info.get("modelAvailable", False)
+                        else "Depth confidence is too low."
+                        if used_fallback else None
+                    )
+                ),
             })
-        return volume_results
+        return results

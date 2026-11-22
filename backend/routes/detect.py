@@ -2,28 +2,58 @@ import os
 import json
 import uuid
 import base64
+import logging
 from pathlib import Path
 from flask import Blueprint, request, jsonify, current_app, has_app_context
 from werkzeug.utils import secure_filename
 
-from models import db, MealHistory, DetectedMeal, FoodItem, FeedbackSample
+from models import (
+    db,
+    DetectedMeal,
+    FeedbackSample,
+    FoodItem,
+    MealHistory,
+    PortionScan,
+    PortionScanItem,
+)
 from services.yolo_service import YOLOService, get_yolo_service
 from services.menu_matching_service import MenuMatchingService
 from services.segmentation_service import SegmentationService
 from services.depth_estimation_service import DepthEstimationService
 from services.volume_estimation_service import VolumeEstimationService
 from services.nutrition_service import NutritionService
+from services.portion_calibration_service import get_portion_settings, save_portion_settings
 from services.recommendation_service import RecommendationService
 from services.feedback_dataset_service import persist_feedback_asset
 from utils.auth_middleware import optional_jwt
 from utils.response_helpers import api_response, error_response
 
 detect_bp = Blueprint("detect", __name__, url_prefix="/detect")
+logger = logging.getLogger(__name__)
 
 # Initialize services lazily to avoid startup crashes when YOLO/OpenCV are unavailable.
 yolo_engine = None
 segmentation_engine = SegmentationService()
 depth_engine = DepthEstimationService()
+
+
+@detect_bp.route("/portion-settings", methods=["GET", "PUT"])
+@optional_jwt
+def manage_portion_settings():
+    if not getattr(request, "user", None) or request.user.role not in ("ADMIN", "MESS_MANAGER"):
+        return error_response("Administrator access is required.", 403)
+    if request.method == "GET":
+        return api_response(get_portion_settings())
+    try:
+        settings = save_portion_settings(request.get_json(silent=True) or {})
+        return api_response(settings, message="Portion settings saved.")
+    except ValueError as exc:
+        db.session.rollback()
+        return error_response(str(exc), 400)
+    except Exception:
+        db.session.rollback()
+        logger.exception("Could not save food portion settings.")
+        return error_response("Unable to save portion settings.", 500)
 
 
 def _capture_feedback_sample(image_path: str | None, image_url: str | None, meal_type: str, day_of_week: str, detections: list, mapped_dishes: list, user_id: str | None):
@@ -152,6 +182,7 @@ def detect_food_pipeline():
     day_of_week = None
     save_to_history = True
     user_confirmed = False
+    debug_mode = False
 
     # 1. Parse Input (Multipart File vs JSON Payload)
     if request.is_json:
@@ -161,6 +192,7 @@ def detect_food_pipeline():
         day_of_week = body.get("dayOfWeek")
         save_to_history = body.get("saveToHistory", True)
         user_confirmed = body.get("userConfirmed") is True
+        debug_mode = body.get("debugMode") is True
 
         # Handle Base64 Data URL or raw base64 string
         if image_url and (image_url.startswith("data:image") or (len(image_url) > 200 and not os.path.exists(image_url) and not image_url.startswith("http"))):
@@ -183,6 +215,7 @@ def detect_food_pipeline():
         day_of_week = request.form.get("dayOfWeek")
         save_to_history = request.form.get("saveToHistory", "true").lower() == "true"
         user_confirmed = request.form.get("userConfirmed", "false").lower() == "true"
+        debug_mode = request.form.get("debugMode", "false").lower() == "true"
         image_url = request.form.get("imageUrl") or request.form.get("image")
 
         file_keys = ["image", "file", "photo", "trayImage"]
@@ -209,6 +242,11 @@ def detect_food_pipeline():
         day_of_week = MenuMatchingService.get_current_day_of_week()
     else:
         day_of_week = day_of_week.upper()
+    user_id = request.user_id if getattr(request, "user_id", None) else None
+    is_admin = bool(
+        getattr(request, "user", None)
+        and request.user.role in ("ADMIN", "MESS_MANAGER")
+    )
 
     try:
         global yolo_engine
@@ -298,7 +336,19 @@ def detect_food_pipeline():
         # =========================================================
         # STAGE 4: DEPTH ESTIMATION ENGINE
         # =========================================================
-        depth_items = depth_engine.estimate_depth(segmented_items, image_source=image_path)
+        portion_settings = get_portion_settings()
+        depth_result = depth_engine.estimate_depth_map(
+            image_source=image_path,
+            tray_length_cm=portion_settings["trayLengthCm"],
+            tray_width_cm=portion_settings["trayWidthCm"],
+        )
+        depth_items = depth_engine.measure_regions(
+            raw_detections,
+            depth_result,
+            tray_length_cm=portion_settings["trayLengthCm"],
+            tray_width_cm=portion_settings["trayWidthCm"],
+            tray_depth_cm=portion_settings["trayDepthCm"],
+        )
 
         # =========================================================
         # STAGE 5: VOLUME ESTIMATION ENGINE (with Confidence & Count Rules)
@@ -314,8 +364,23 @@ def detect_food_pipeline():
                 except Exception:
                     pass
 
+        food_metadata = {}
+        for det in raw_detections:
+            metadata = dict(mapped_foods_meta.get(det["boxId"], {}))
+            metadata["detectorConfidence"] = float(
+                det.get("confidence")
+                if det.get("confidence") is not None
+                else (det.get("confidencePercentage") or 0.0) / 100.0
+            )
+            food_metadata[det["boxId"]] = metadata
         volume_items = VolumeEstimationService.estimate_volumes_and_weights(
-            segmented_items, depth_items, user_counts=user_counts
+            segmented_items,
+            depth_items,
+            user_counts=user_counts,
+            food_metadata=food_metadata,
+            density_table=portion_settings["densities"],
+            fallback_fill_ratio=portion_settings["fallbackFillRatio"],
+            tray_depth_cm=portion_settings["trayDepthCm"],
         )
         vol_by_box = {v["boxId"]: v for v in volume_items}
 
@@ -332,9 +397,10 @@ def detect_food_pipeline():
             vol_info = vol_by_box.get(box_id, {})
 
             mapped_food_name = mapping.get("mappedDish", det.get("foodClass"))
-            est_weight = vol_info.get("estimatedWeight", 120.0)
-            confidence = vol_info.get("confidence", 0.88)
-            confidence_pct = vol_info.get("confidencePercentage", 88)
+            est_weight = vol_info["estimatedWeight"]
+            detector_confidence = vol_info["detectorConfidence"]
+            confidence = detector_confidence
+            confidence_pct = round(detector_confidence * 100)
             is_count = vol_info.get("isCountBased", False)
             is_piece_based = vol_info.get("isPieceBased", False)
             do_not_ask = vol_info.get("doNotAskUser", False)
@@ -361,6 +427,7 @@ def detect_food_pipeline():
                 "detectedClass": det.get("detectedClass", det.get("foodClass")),
                 "genericClass": det.get("genericClass", det.get("foodClass")),
                 "detectedLabel": det.get("genericClass") or det.get("detectedClass") or det.get("foodClass"),
+                "foodName": mapped_food_name,
                 "mappedDish": mapped_food_name,
                 "matchedMenuItem": mapped_food_name if mapping.get("menuMatchFound") else None,
                 "menuItemId": mapping.get("menuItemId"),
@@ -371,6 +438,9 @@ def detect_food_pipeline():
                 "userConfirmed": False,
                 "confidence": confidence,
                 "confidencePercentage": confidence_pct,
+                "detectorConfidence": detector_confidence,
+                "depthConfidence": vol_info["depthConfidence"],
+                "portionConfidence": vol_info["portionConfidence"],
                 "isCountBased": is_count,
                 "isPieceBased": is_piece_based,
                 "doNotAskUser": do_not_ask,
@@ -383,15 +453,26 @@ def detect_food_pipeline():
                 "coordinates": det.get("coordinates"),
                 "compartmentSlot": det.get("compartmentSlot"),
                 "estimatedWeight": est_weight,
-                "estimatedDepthMm": vol_info.get("depthMm", 20.0),
-                "areaCm2": vol_info.get("areaCm2", 100.0),
-                "volumeCm3": vol_info.get("volumeCm3", 150.0),
+                "estimatedVolume": vol_info["volumeCm3"],
+                "volumeCm3": vol_info["volumeCm3"],
+                "estimatedDepthMm": vol_info["depthMm"],
+                "areaCm2": vol_info["areaCm2"],
+                "foodAreaPixels": vol_info["foodAreaPixels"],
+                "pixelCoverage": vol_info["pixelCoverage"],
+                "densityGPerCm3": vol_info["densityGperCm3"],
+                "estimationMethod": vol_info["estimationMethod"],
+                "fallbackNotice": vol_info["fallbackNotice"],
                 "mappedFoodItem": food_item_dict,
                 "nutritionAvailable": item_nutri.get("nutritionAvailable", False),
                 "nutritionSource": nutrition_source,
                 "estimatedValuesUsed": item_nutri.get("isEstimated", False),
                 "mappingRationale": mapping.get("rationale"),
                 "calculatedNutrition": item_nutri,
+                "calories": item_nutri.get("calories"),
+                "protein": item_nutri.get("protein"),
+                "carbs": item_nutri.get("carbs"),
+                "fat": item_nutri.get("fat"),
+                "fiber": item_nutri.get("fiber"),
                 "segmentationMask": seg_match,
             }
             detailed_predictions.append(detailed_item)
@@ -404,12 +485,74 @@ def detect_food_pipeline():
 
         tray_nutrition = NutritionService.calculate_tray_nutrition(dish_inputs)
 
+        scan_id = str(uuid.uuid4())
+        depth_map_file = None
+        try:
+            upload_dir = Path(current_app.config.get("UPLOAD_FOLDER", "backend/uploads"))
+            depth_map_file = depth_engine.save_depth_map(
+                depth_result,
+                upload_dir / "depth_maps" / f"{scan_id}.npz",
+            )
+            stored_depth_map_path = (
+                str(Path(depth_map_file).relative_to(upload_dir))
+                if depth_map_file else None
+            )
+            db.session.add(PortionScan(
+                id=scan_id,
+                user_id=user_id,
+                meal_type=meal_type,
+                day_of_week=day_of_week,
+                image_width=depth_result.get("imageWidth"),
+                image_height=depth_result.get("imageHeight"),
+                tray_length_cm=portion_settings["trayLengthCm"],
+                tray_width_cm=portion_settings["trayWidthCm"],
+                tray_depth_cm=portion_settings["trayDepthCm"],
+                tray_bounds=json.dumps(depth_result.get("trayBounds")),
+                depth_model_id=depth_result.get("modelId"),
+                depth_map_unit=depth_result.get("depthMapUnit"),
+                depth_model_available=bool(depth_result.get("modelAvailable")),
+                depth_confidence=depth_result.get("depthConfidence"),
+                depth_map_path=stored_depth_map_path,
+                fallback_reason=depth_result.get("fallbackReason"),
+            ))
+            for prediction in detailed_predictions:
+                nutrition = prediction.get("calculatedNutrition") or {}
+                db.session.add(PortionScanItem(
+                    scan_id=scan_id,
+                    box_id=prediction.get("boxId"),
+                    detected_label=prediction.get("detectedLabel"),
+                    food_name=prediction.get("mappedDish"),
+                    menu_item_id=prediction.get("menuItemId"),
+                    density_g_per_cm3=prediction.get("densityGPerCm3"),
+                    area_cm2=prediction.get("areaCm2"),
+                    estimated_volume_cm3=prediction.get("estimatedVolume"),
+                    estimated_weight_g=prediction.get("estimatedWeight"),
+                    portion_confidence=prediction.get("portionConfidence"),
+                    depth_confidence=prediction.get("depthConfidence"),
+                    detector_confidence=prediction.get("detectorConfidence"),
+                    calories=nutrition.get("calories"),
+                    protein=nutrition.get("protein"),
+                    carbs=nutrition.get("carbs"),
+                    fat=nutrition.get("fat"),
+                    fiber=nutrition.get("fiber"),
+                    bounding_box=json.dumps(prediction.get("coordinates")),
+                ))
+            db.session.commit()
+        except Exception:
+            db.session.rollback()
+            if depth_map_file:
+                try:
+                    Path(depth_map_file).unlink(missing_ok=True)
+                except OSError:
+                    logger.exception("Could not remove unreferenced depth-map artifact.")
+            logger.exception("Could not persist portion scan measurements.")
+            return error_response("Unable to store scan measurements.", 500)
+
         # =========================================================
         # STAGE 7 & 8: USER HEALTH, MEAL SCORE & RECOMMENDATIONS
         # =========================================================
         recommendations = []
         meal_score_eval = None
-        user_id = request.user_id if hasattr(request, "user_id") and request.user_id else None
 
         mapped_dishes = list(dict.fromkeys([p["mappedDish"] for p in detailed_predictions]))
 
@@ -481,6 +624,10 @@ def detect_food_pipeline():
                             fiber=p["calculatedNutrition"]["fiber"],
                             depth_mm=p.get("estimatedDepthMm"),
                             area_cm2=p.get("areaCm2"),
+                            estimated_volume_cm3=p.get("estimatedVolume"),
+                            portion_confidence=p.get("portionConfidence"),
+                            depth_confidence=p.get("depthConfidence"),
+                            detector_confidence=p.get("detectorConfidence"),
                             bounding_box=json.dumps(p.get("coordinates")),
                             mask_data=json.dumps(p.get("segmentationMask")),
                         )
@@ -509,6 +656,14 @@ def detect_food_pipeline():
         ]
 
         menu_context_available = bool(MenuMatchingService.get_active_menu())
+        fallback_notice = next(
+            (item.get("fallbackNotice") for item in volume_items if item.get("fallbackNotice")),
+            None,
+        )
+        fallback_reason = next(
+            (item.get("fallbackReason") for item in volume_items if item.get("fallbackReason")),
+            depth_result.get("fallbackReason"),
+        )
         response_payload = {
             "success": True,
             # Requested Output Contract: Detected Class, Confidence, Bounding Box
@@ -527,6 +682,19 @@ def detect_food_pipeline():
             "segmentation": segmented_items,
             "depthProfile": depth_items,
             "volumeEstimates": volume_items,
+            "portionScanId": scan_id,
+            "portionEstimation": {
+                "depthModelAvailable": bool(depth_result.get("modelAvailable")),
+                "depthModelId": depth_result.get("modelId"),
+                "depthConfidence": depth_result.get("depthConfidence"),
+                "fallbackReason": fallback_reason,
+                "fallbackNotice": fallback_notice or (
+                    "Depth model unavailable. Using fallback portion estimation."
+                    if not depth_result.get("modelAvailable") else None
+                ),
+                "trayBoundaryConfidence": depth_result.get("trayBoundaryConfidence", 0.0),
+                "trayBoundaryRefined": bool(depth_result.get("trayBounds")),
+            },
             "recommendations": recommendations,
             "mealScore": meal_score_eval,
             "pipeline": {
@@ -541,6 +709,12 @@ def detect_food_pipeline():
                 "status": "COMPLETED",
             },
         }
+        if debug_mode and is_admin:
+            response_payload["debugDepthMapOverlay"] = depth_engine.render_debug_overlay(
+                image_path,
+                depth_result,
+                raw_detections,
+            )
 
         auto_feedback = None
         if user_confirmed:

@@ -31,9 +31,14 @@ export interface DetailedPrediction {
   coordinates: BoundingBox;
   compartmentSlot: string;
   estimatedWeight: number;
+  estimatedVolume?: number;
   estimatedDepthMm?: number;
   areaCm2?: number;
   volumeCm3?: number;
+  detectorConfidence?: number;
+  depthConfidence?: number;
+  portionConfidence?: number;
+  densityGPerCm3?: number;
   mappedDish: string;
   mappedFoodItem?: {
     id?: number;
@@ -65,6 +70,7 @@ export interface DetectRequest {
   dayOfWeek?: string;
   saveToHistory?: boolean;
   userCounts?: Record<string, number>;
+  debugMode?: boolean;
 }
 
 export interface DetectResponse {
@@ -80,6 +86,17 @@ export interface DetectResponse {
     fiber: number;
   };
   imageUrl?: string;
+  portionScanId?: string;
+  portionEstimation?: {
+    depthModelAvailable: boolean;
+    depthModelId?: string;
+    depthConfidence?: number;
+    fallbackReason?: string | null;
+    fallbackNotice?: string | null;
+    trayBoundaryConfidence?: number;
+    trayBoundaryRefined?: boolean;
+  };
+  debugDepthMapOverlay?: string | null;
   mealType: string;
   dayOfWeek: string;
   recommendations?: any[];
