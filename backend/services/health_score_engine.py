@@ -2,6 +2,7 @@ import json
 from datetime import datetime, timezone
 from typing import Dict, Any, List, Optional
 from models import db, HealthScoreLog, MealScoreLog, Profile, MealHistory, HydrationLog
+from utils.numeric import safe_float
 
 
 class HealthScoreEngine:
@@ -19,11 +20,17 @@ class HealthScoreEngine:
         dish_categories: Optional[List[str]] = None,
     ) -> Dict[str, Any]:
         """Compute 0-100 score for a single meal with badges and feedback."""
-        calories = float(meal_macros.get("calories", 0))
-        protein = float(meal_macros.get("protein", 0))
-        carbs = float(meal_macros.get("carbs", 0))
-        fat = float(meal_macros.get("fat", 0))
-        fiber = float(meal_macros.get("fiber", 0))
+        macro_values = {
+            key: safe_float(meal_macros.get(key))
+            for key in ("calories", "protein", "carbs", "fat", "fiber")
+        }
+        if any(value is None for value in macro_values.values()):
+            raise ValueError("Complete meal nutrition data is required to score a meal")
+        calories = macro_values["calories"]
+        protein = macro_values["protein"]
+        carbs = macro_values["carbs"]
+        fat = macro_values["fat"]
+        fiber = macro_values["fiber"]
         categories = [c.lower() for c in (dish_categories or [])]
 
         score = 80
@@ -113,11 +120,17 @@ class HealthScoreEngine:
             MealHistory.created_at <= today_end,
         ).all()
 
-        total_cals = sum(m.total_calories for m in meals)
-        total_prot = sum(m.total_protein for m in meals)
-        total_carbs = sum(m.total_carbs for m in meals)
-        total_fat = sum(m.total_fat for m in meals)
-        total_fiber = sum(m.total_fiber for m in meals)
+        def sum_meal_field(field_name: str) -> Optional[float]:
+            values = [safe_float(getattr(meal, field_name, None)) for meal in meals]
+            if not values or any(value is None for value in values):
+                return None
+            return sum(value for value in values if value is not None)
+
+        total_cals = sum_meal_field("total_calories")
+        total_prot = sum_meal_field("total_protein")
+        total_carbs = sum_meal_field("total_carbs")
+        total_fat = sum_meal_field("total_fat")
+        total_fiber = sum_meal_field("total_fiber")
 
         hydro = HydrationLog.query.filter_by(user_id=user_id, date=date_str).first()
         if not meals and not hydro:
@@ -130,11 +143,22 @@ class HealthScoreEngine:
         timing_score = None
         hydration_score = None
         goal_score = None
-        cal_target = profile.target_calories
-        prot_target = profile.target_protein
-        fiber_target = profile.target_fiber
+        cal_target = safe_float(profile.target_calories)
+        prot_target = safe_float(profile.target_protein)
+        fiber_target = safe_float(profile.target_fiber)
 
-        if meals and cal_target and prot_target and fiber_target:
+        if (
+            meals
+            and total_cals is not None
+            and total_prot is not None
+            and total_fiber is not None
+            and cal_target is not None
+            and prot_target is not None
+            and fiber_target is not None
+            and cal_target > 0
+            and prot_target > 0
+            and fiber_target > 0
+        ):
             cal_deviation = abs(total_cals - cal_target) / cal_target
             calorie_score = max(0, round(100 * (1 - cal_deviation)))
             protein_score = max(0, min(100, round(total_prot / prot_target * 100)))
@@ -150,10 +174,12 @@ class HealthScoreEngine:
             timing_score = min(100, len(meals) * 30)
             goal_score = round((calorie_score + protein_score) / 2)
 
-        if hydro and profile.water_intake_target:
+        water_target = safe_float(profile.water_intake_target)
+        water_amount = safe_float(hydro.amount_ml) if hydro else None
+        if hydro and water_target and water_amount is not None and water_target > 0:
             hydration_score = max(
                 0,
-                min(100, round(hydro.amount_ml / profile.water_intake_target * 100)),
+                min(100, round(water_amount / water_target * 100)),
             )
 
         weighted_scores = [
@@ -171,20 +197,20 @@ class HealthScoreEngine:
         overall_score = round(sum(score * weight for score, weight in available_scores) / total_weight)
 
         suggestions = []
-        if protein_score is not None and protein_score < 100:
+        if protein_score is not None and protein_score < 100 and total_prot is not None and prot_target is not None:
             suggestions.append(f"Logged protein is {round(total_prot)}g of your {round(prot_target)}g target.")
-        if fiber_score is not None and fiber_score < 100:
+        if fiber_score is not None and fiber_score < 100 and total_fiber is not None and fiber_target is not None:
             suggestions.append(f"Logged fiber is {round(total_fiber)}g of your {round(fiber_target)}g target.")
-        if hydration_score is not None and hydration_score < 100:
-            suggestions.append(f"Logged water is {round(hydro.amount_ml)}ml of your {round(profile.water_intake_target)}ml target.")
+        if hydration_score is not None and hydration_score < 100 and water_amount is not None and water_target is not None:
+            suggestions.append(f"Logged water is {round(water_amount)}ml of your {round(water_target)}ml target.")
 
         measured = []
-        if calorie_score is not None:
+        if calorie_score is not None and total_cals is not None and total_prot is not None and total_fiber is not None:
             measured.append(f"Calories: {round(total_cals)}/{round(cal_target)} kcal")
             measured.append(f"Protein: {round(total_prot)}g/{round(prot_target)}g")
             measured.append(f"Fiber: {round(total_fiber)}g/{round(fiber_target)}g")
-        if hydration_score is not None:
-            measured.append(f"Water: {round(hydro.amount_ml)}ml/{round(profile.water_intake_target)}ml")
+        if hydration_score is not None and water_amount is not None and water_target is not None:
+            measured.append(f"Water: {round(water_amount)}ml/{round(water_target)}ml")
         explanation = f"Score based on recorded data: {', '.join(measured)}."
 
         if persist:

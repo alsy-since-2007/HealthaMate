@@ -1,5 +1,6 @@
 from typing import List, Dict, Any, Optional
 import math
+from utils.numeric import safe_float, safe_round
 
 
 class SegmentationService:
@@ -55,11 +56,43 @@ class SegmentationService:
         }
 
         for idx, item in enumerate(detections):
-            coords = item.get("coordinates", {"x": 20, "y": 20, "width": 30, "height": 30})
-            cx = coords["x"] * (img_w / 100.0)
-            cy = coords["y"] * (img_h / 100.0)
-            w = coords["width"] * (img_w / 100.0)
-            h = coords["height"] * (img_h / 100.0)
+            coords = item.get("coordinates") or item.get("boundingBox")
+            if not isinstance(coords, dict):
+                segmented_items.append({
+                    "boxId": item.get("boxId", f"box_{idx}"),
+                    "foodClass": item.get("foodClass"),
+                    "maskId": f"mask_{idx}_unavailable",
+                    "compartmentSlot": item.get("compartmentSlot"),
+                    "polygonPoints": [],
+                    "pointCount": 0,
+                    "areaCm2": None,
+                    "occupancyRatio": None,
+                    "segmentationConfidence": None,
+                    "status": "SEGMENTATION_UNAVAILABLE",
+                })
+                continue
+            x = safe_float(coords.get("x"))
+            y = safe_float(coords.get("y"))
+            width = safe_float(coords.get("width"))
+            height = safe_float(coords.get("height"))
+            if None in (x, y, width, height):
+                segmented_items.append({
+                    "boxId": item.get("boxId", f"box_{idx}"),
+                    "foodClass": item.get("foodClass"),
+                    "maskId": f"mask_{idx}_unavailable",
+                    "compartmentSlot": item.get("compartmentSlot"),
+                    "polygonPoints": [],
+                    "pointCount": 0,
+                    "areaCm2": None,
+                    "occupancyRatio": None,
+                    "segmentationConfidence": None,
+                    "status": "SEGMENTATION_UNAVAILABLE",
+                })
+                continue
+            cx = x * (img_w / 100.0)
+            cy = y * (img_h / 100.0)
+            w = width * (img_w / 100.0)
+            h = height * (img_h / 100.0)
 
             # Generate 8-point smoothed polygon approximating food heap contour
             polygon = []
@@ -78,7 +111,8 @@ class SegmentationService:
             base_area = slot_area_benchmarks.get(slot_id, 100.0)
             # Compartment occupancy factor (0.75 - 0.95)
             occupancy = 0.85
-            area_cm2 = round(base_area * occupancy, 1)
+            area_cm2 = safe_round(base_area * occupancy, 1)
+            confidence = safe_float(item.get("confidence"))
 
             segmented_items.append({
                 "boxId": item.get("boxId", f"box_{idx}"),
@@ -89,7 +123,10 @@ class SegmentationService:
                 "pointCount": len(polygon),
                 "areaCm2": area_cm2,
                 "occupancyRatio": occupancy,
-                "segmentationConfidence": round(item.get("confidence", 0.95) * 0.98, 2),
+                "segmentationConfidence": safe_round(
+                    confidence * 0.98 if confidence is not None else None,
+                    2,
+                ),
                 "status": "CALIBRATED_POLYGON_READY",
             })
 

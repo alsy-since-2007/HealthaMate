@@ -12,6 +12,7 @@ from models import (
 from services.health_analysis_service import HealthAnalysisService
 from services.nutrition_service import NutritionService
 from utils.auth_middleware import jwt_required
+from utils.numeric import safe_float
 from utils.response_helpers import api_response, error_response
 
 history_bp = Blueprint("history", __name__, url_prefix="/history")
@@ -52,6 +53,8 @@ def log_manual_meal():
         resolved_items = []
         dish_inputs = []
         for item in items:
+            if not isinstance(item, dict):
+                return error_response("Each food item must be an object.", 400)
             menu_item_id = item.get("menuItemId")
             menu_item = db.session.get(MenuMealItem, menu_item_id) if menu_item_id else None
             if menu_item_id and not menu_item:
@@ -72,15 +75,23 @@ def log_manual_meal():
                 if menu_item and menu_item.food_item
                 else item.get("foodName") or item.get("dishName") or item.get("name", "Dish")
             )
-            weight_value = item.get("quantity", item.get("weight", 100))
-            weight = float(100 if weight_value is None else weight_value)
-            if weight <= 0:
+            weight_value = item.get("quantity", item.get("weight"))
+            weight = safe_float(weight_value)
+            if weight is None or weight <= 0:
                 return error_response("Food portion weights must be greater than zero.", 400)
+            piece_count = item.get("pieceCount")
+            if piece_count is not None and (
+                isinstance(piece_count, bool)
+                or not isinstance(piece_count, int)
+                or piece_count < 1
+            ):
+                return error_response("pieceCount must be a positive integer.", 400)
             resolved_items.append({
                 "menuItem": menu_item,
                 "genericClass": item.get("genericClass"),
                 "userConfirmed": item.get("userConfirmed") is True,
                 "confidence": item.get("confidence"),
+                "pieceCount": piece_count,
             })
             dish_inputs.append({
                 "dishName": food_name,
@@ -119,6 +130,8 @@ def log_manual_meal():
                 estimated_weight=item_data["weightGrams"],
                 confidence=resolved["confidence"] if resolved["confidence"] is not None else 0.0,
                 user_confirmed=resolved["userConfirmed"],
+                is_count_based=resolved["pieceCount"] is not None,
+                piece_count=resolved["pieceCount"],
                 nutrition_source=item_data.get("nutritionSource"),
                 calories=item_data["calories"],
                 protein=item_data["protein"],

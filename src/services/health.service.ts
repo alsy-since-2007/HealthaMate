@@ -19,15 +19,26 @@ export interface HealthScoreSubscores {
 export interface HealthScoreData {
   overallScore: number;
   grade?: string;
-  subScores: HealthScoreSubscores;
+  subScores?: Partial<HealthScoreSubscores> | null;
+  subscores?: {
+    calories?: number | null;
+    protein?: number | null;
+    fiber?: number | null;
+    diversity?: number | null;
+    timing?: number | null;
+    hydration?: number | null;
+    goalAlignment?: number | null;
+  } | null;
   cohortComparison?: string;
   improvementSuggestions?: string[];
   date?: string;
+  scoreType?: 'profile' | 'daily';
 }
 
 export interface HealthScoreResponse {
   success: boolean;
-  healthScore: HealthScoreData;
+  healthScore: HealthScoreData | null;
+  message?: string;
 }
 
 export const HealthService = {

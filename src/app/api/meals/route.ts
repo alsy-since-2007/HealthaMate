@@ -50,6 +50,7 @@ export async function POST(request: NextRequest) {
           menuItemId?: unknown;
           userConfirmed?: unknown;
           confidence?: unknown;
+          pieceCount?: unknown;
         }) =>
           typeof food.foodName !== 'string' ||
           !food.foodName.trim() ||
@@ -61,6 +62,11 @@ export async function POST(request: NextRequest) {
           (food.confidence !== undefined && (
             typeof food.confidence !== 'number' ||
             !Number.isFinite(food.confidence)
+          )) ||
+          (food.pieceCount !== undefined && (
+            typeof food.pieceCount !== 'number' ||
+            !Number.isInteger(food.pieceCount) ||
+            food.pieceCount < 1
           ))
       )
     ) {
@@ -88,6 +94,7 @@ export async function POST(request: NextRequest) {
           genericClass?: string;
           userConfirmed?: boolean;
           confidence?: number;
+          pieceCount?: number;
         }) => ({
           foodName: food.foodName.trim(),
           quantity: food.servingWeight,
@@ -95,6 +102,7 @@ export async function POST(request: NextRequest) {
           genericClass: food.genericClass,
           userConfirmed: food.userConfirmed,
           confidence: food.confidence,
+          pieceCount: food.pieceCount,
         })),
       }),
       cache: 'no-store',

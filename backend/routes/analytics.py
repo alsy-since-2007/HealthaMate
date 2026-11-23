@@ -17,6 +17,8 @@ def get_health_score():
         return error_response("Authentication required", 401)
 
     profile = UserProfileService.get_or_create_profile(request.user.id)
+    if not profile.onboarding_complete:
+        return error_response("Complete onboarding before viewing a health score", 409)
     date_str = request.args.get("date", datetime.now().strftime("%Y-%m-%d"))
 
     score_data = HealthScoreEngine.evaluate_daily_health_score(
@@ -26,7 +28,22 @@ def get_health_score():
         persist=True,
     )
     if score_data is None:
-        return error_response("Complete onboarding before viewing a health score", 409)
+        if profile.health_score is None:
+            return error_response(
+                "Completed profile health metrics are unavailable.",
+                409,
+            )
+        return jsonify({
+            "success": True,
+            "healthScore": {
+                "date": date_str,
+                "overallScore": profile.health_score,
+                "subscores": None,
+                "explanation": "Profile-based score; no meal or hydration data is available for this date yet.",
+                "improvementSuggestions": [],
+                "scoreType": "profile",
+            },
+        }), 200
     return jsonify({"success": True, "healthScore": score_data}), 200
 
 

@@ -84,12 +84,62 @@ describe('predict-food route', () => {
 
     const response = await POST(request);
 
-    expect(response.status).toBe(502);
+    expect(response.status).toBe(503);
     await expect(response.json()).resolves.toEqual({
       success: false,
       error: 'PROXY_FAILURE',
       details: 'connect ECONNREFUSED',
     });
+  });
+
+  it('retries one backend network failure before returning the scan response', async () => {
+    vi.stubEnv('NEXT_PUBLIC_API_URL', 'http://backend.test');
+    const fetchMock = vi.fn()
+      .mockRejectedValueOnce(new Error('connect ECONNREFUSED'))
+      .mockResolvedValueOnce(new Response('{"success":true}', { status: 200 }));
+    vi.stubGlobal('fetch', fetchMock);
+    const request = new NextRequest('http://localhost/api/predict-food', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ imageUrl: 'data:image/jpeg;base64,abc' }),
+    });
+
+    const response = await POST(request);
+
+    expect(response.status).toBe(200);
+    await expect(response.json()).resolves.toEqual({ success: true });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('forwards multipart uploads without converting the image to JSON', async () => {
+    vi.stubEnv('NEXT_PUBLIC_API_URL', 'http://backend.test');
+    const fetchMock = vi.fn(async (_url: string | URL | Request, options?: RequestInit) => {
+      expect(String(options?.headers && new Headers(options.headers).get('content-type')))
+        .toContain('multipart/form-data; boundary=');
+      expect(options?.body).toBeInstanceOf(ArrayBuffer);
+      const requestBody = new Response(options?.body, {
+        headers: options?.headers,
+      });
+      const forwardedForm = await requestBody.formData();
+      expect(forwardedForm.get('mealType')).toBe('DINNER');
+      expect(forwardedForm.get('requestId')).toBe('test-request-id');
+      expect(forwardedForm.get('image')).toBeInstanceOf(File);
+      return new Response('{"success":true}', { status: 200 });
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    const formData = new FormData();
+    formData.append('image', new Blob(['compressed image bytes'], { type: 'image/jpeg' }), 'tray.jpg');
+    formData.append('mealType', 'DINNER');
+    formData.append('requestId', 'test-request-id');
+    const request = new NextRequest('http://localhost/api/predict-food', {
+      method: 'POST',
+      body: formData,
+    });
+
+    const response = await POST(request);
+
+    expect(response.status).toBe(200);
+    expect(fetchMock).toHaveBeenCalledOnce();
   });
 
   it('returns a detailed proxy failure when the backend response is not JSON', async () => {
@@ -111,7 +161,7 @@ describe('predict-food route', () => {
 
     const response = await POST(request);
 
-    expect(response.status).toBe(502);
+    expect(response.status).toBe(503);
     await expect(response.json()).resolves.toMatchObject({
       success: false,
       error: 'PROXY_FAILURE',

@@ -244,16 +244,18 @@ class RecommendationService:
             })
 
         # --- F. HYDRATION REMINDER ---
-        recommendations.append({
-            "title": f"Hydration Target ({round(profile.water_intake_target)} ml)",
-            "message": (
-                f"Sambalpur academic campus climate requires sustained hydration. "
-                f"Target at least {round(profile.water_intake_target / 1000.0, 1)}L of water daily. "
-                f"Drink a glass of water 20 minutes prior to meals."
-            ),
-            "category": "HYDRATION",
-            "priority": "LOW",
-        })
+        water_target = profile.water_intake_target
+        if water_target is not None and water_target > 0:
+            recommendations.append({
+                "title": f"Hydration Target ({round(water_target)} ml)",
+                "message": (
+                    f"Sambalpur academic campus climate requires sustained hydration. "
+                    f"Target at least {round(water_target / 1000.0, 1)}L of water daily. "
+                    f"Drink a glass of water 20 minutes prior to meals."
+                ),
+                "category": "HYDRATION",
+                "priority": "LOW",
+            })
 
         # Persist recommendations to database if requested
         if persist:

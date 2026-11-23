@@ -3,10 +3,11 @@ import io
 import time
 import base64
 import logging
+from threading import Lock
 from pathlib import Path
 from typing import List, Dict, Any, Optional, Tuple, Union
 
-from PIL import Image
+from PIL import Image, ImageOps
 import numpy as np
 
 logger = logging.getLogger("healthmate.yolo")
@@ -19,6 +20,8 @@ if not logger.handlers:
 
 # Non-food container classes from best.pt to filter from food items
 CONTAINER_CLASSES = {"plate", "bowl", "cup"}
+MAX_IMAGE_DIMENSION = 1280
+MAX_IMAGE_PIXELS = 40_000_000
 
 # Compartment mapping rules for standard Indian 5-slot mess tray
 SLOT_RULES = {
@@ -41,8 +44,8 @@ SLOT_RULES = {
 class YOLOService:
     """Production YOLO Inference Service for HealthMate.
     
-    Loads trained 'best.pt' weights containing 69 Indian mess/cafeteria food classes,
-    preprocesses input images (files, paths, base64 strings), performs fast inference,
+    Lazily loads trained 'best.pt' weights containing Indian mess/cafeteria food classes,
+    preprocesses input images (files, paths, base64 strings), performs inference,
     and structures detections with bounding boxes, confidence scores, and tray slot assignments.
     """
 
@@ -53,17 +56,20 @@ class YOLOService:
         self.classes_count: int = 0
         self.is_loaded: bool = False
         self.model_loaded: bool = False
-        self._initialize_model()
+        self._initialization_attempted = False
 
     def _ensure_model_ready(self) -> bool:
         """Lazy guard for YOLO availability. Returns False without crashing startup if the runtime is missing OpenCV/Ultralytics."""
         if self.model_loaded and self.model is not None:
             return True
+        if self._initialization_attempted:
+            return False
 
+        self._initialization_attempted = True
         try:
             self._initialize_model()
-        except Exception as exc:  # pragma: no cover - defensive guard
-            logger.error(f"YOLO readiness check failed: {exc}")
+        except Exception:
+            logger.exception("YOLO readiness check failed.")
             self.model = None
             self.model_loaded = False
             self.is_loaded = False
@@ -186,14 +192,24 @@ class YOLOService:
             return None, 640, 640
 
         try:
+            def prepare_image(img: Image.Image) -> Image.Image:
+                if img.width * img.height > MAX_IMAGE_PIXELS:
+                    raise ValueError("Image dimensions exceed the supported pixel limit.")
+                img = ImageOps.exif_transpose(img)
+                img.thumbnail(
+                    (MAX_IMAGE_DIMENSION, MAX_IMAGE_DIMENSION),
+                    Image.Resampling.LANCZOS,
+                )
+                return img.convert("RGB")
+
             # Case 1: PIL Image
             if isinstance(image_source, Image.Image):
-                img = image_source.convert("RGB")
+                img = prepare_image(image_source)
                 return img, img.width, img.height
 
             # Case 2: NumPy Array
             if isinstance(image_source, np.ndarray):
-                img = Image.fromarray(image_source).convert("RGB")
+                img = prepare_image(Image.fromarray(image_source))
                 return img, img.width, img.height
 
             # Case 3: FileStorage object from Flask request.files
@@ -201,7 +217,8 @@ class YOLOService:
                 image_source.seek(0)
                 img_bytes = image_source.read()
                 image_source.seek(0)
-                img = Image.open(io.BytesIO(img_bytes)).convert("RGB")
+                with Image.open(io.BytesIO(img_bytes)) as opened:
+                    img = prepare_image(opened)
                 return img, img.width, img.height
 
             # Case 4: Base64 string / Data URL
@@ -210,7 +227,8 @@ class YOLOService:
                 if "base64," in data:
                     data = data.split("base64,")[1]
                 decoded = base64.b64decode(data)
-                img = Image.open(io.BytesIO(decoded)).convert("RGB")
+                with Image.open(io.BytesIO(decoded)) as opened:
+                    img = prepare_image(opened)
                 return img, img.width, img.height
 
             # Case 5: HTTP/HTTPS URL
@@ -219,7 +237,8 @@ class YOLOService:
                 req = urllib.request.Request(image_source, headers={"User-Agent": "HealthMate/1.0"})
                 with urllib.request.urlopen(req, timeout=8) as resp:
                     img_bytes = resp.read()
-                img = Image.open(io.BytesIO(img_bytes)).convert("RGB")
+                with Image.open(io.BytesIO(img_bytes)) as opened:
+                    img = prepare_image(opened)
                 return img, img.width, img.height
 
             # Case 6: Relative /uploads/ path
@@ -227,14 +246,16 @@ class YOLOService:
                 base_dir = Path(__file__).resolve().parent.parent
                 upload_file = base_dir / image_source.lstrip("/")
                 if upload_file.exists():
-                    img = Image.open(upload_file).convert("RGB")
+                    with Image.open(upload_file) as opened:
+                        img = prepare_image(opened)
                     return img, img.width, img.height
 
             # Case 7: File path string
             if isinstance(image_source, (str, Path)):
                 str_path = str(image_source)
                 if Path(str_path).exists():
-                    img = Image.open(str_path).convert("RGB")
+                    with Image.open(str_path) as opened:
+                        img = prepare_image(opened)
                     return img, img.width, img.height
 
         except Exception as e:
@@ -314,6 +335,8 @@ class YOLOService:
             results = self.model.predict(
                 source=img,
                 conf=confidence_threshold,
+                iou=0.7,
+                agnostic_nms=False,
                 verbose=False,
             )
         except Exception as exc:
@@ -597,23 +620,31 @@ class YOLOService:
 
 
 _yolo_instance: Optional[YOLOService] = None
+_yolo_instance_lock = Lock()
 
 
-def get_yolo_service(model_path: Optional[str] = None) -> Optional[YOLOService]:
+def get_yolo_service(
+    model_path: Optional[str] = None,
+    *,
+    load: bool = True,
+) -> Optional[YOLOService]:
     """Retrieve or initialize the global singleton instance of YOLOService without crashing during startup."""
     global _yolo_instance
-    if _yolo_instance is None:
-        try:
-            _yolo_instance = YOLOService(model_path=model_path)
-        except Exception as exc:  # pragma: no cover - defensive guard
-            logger.error(f"YOLO startup guard failed: {exc}")
-            _yolo_instance = None
-            return None
-    if _yolo_instance is not None and getattr(_yolo_instance, "model_loaded", False) is False:
-        try:
-            _yolo_instance._ensure_model_ready()
-        except Exception as exc:  # pragma: no cover - defensive guard
-            logger.error(f"YOLO lazy initialization failed: {exc}")
-            _yolo_instance = None
-            return None
-    return _yolo_instance
+    if not load:
+        return _yolo_instance
+    with _yolo_instance_lock:
+        if _yolo_instance is None:
+            try:
+                _yolo_instance = YOLOService(model_path=model_path)
+            except Exception:
+                logger.exception("YOLO startup guard failed.")
+                _yolo_instance = None
+                return None
+        if _yolo_instance is not None and not _yolo_instance.model_loaded:
+            try:
+                _yolo_instance._ensure_model_ready()
+            except Exception:
+                logger.exception("YOLO lazy initialization failed.")
+                _yolo_instance = None
+                return None
+        return _yolo_instance

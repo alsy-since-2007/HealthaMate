@@ -2,6 +2,8 @@ providers = ["python"]
 
 [variables]
 PYTHONPATH = "backend"
+FLASK_ENV = "production"
+FLASK_DEBUG = "0"
 
 [phases.setup]
 nixPkgs = ["python311"]
@@ -10,5 +12,5 @@ nixPkgs = ["python311"]
 cmds = ["python -m pip install -r backend/requirements.txt"]
 
 [start]
-cmd = "python backend/app.py"
+cmd = "FLASK_ENV=production FLASK_DEBUG=0 gunicorn --chdir backend --bind 0.0.0.0:$PORT --workers 1 --threads 4 --timeout 30 app:app"
 

@@ -1,4 +1,5 @@
 import os
+from pathlib import Path
 from flask import Blueprint, jsonify, current_app
 from models import db, FoodItem, MonthlyMenu, User
 
@@ -23,8 +24,17 @@ def health_check():
         db_status = f"UNHEALTHY: {str(e)}"
 
     from services.yolo_service import get_yolo_service
-    yolo_srv = get_yolo_service()
+    yolo_srv = get_yolo_service(load=False)
     model_info = yolo_srv.get_model_info() if yolo_srv is not None else {"isLoaded": False, "modelPath": "unavailable", "classesCount": 0, "architecture": "YOLOv8-HealthMate-V1"}
+    model_path = current_app.config.get("YOLO_MODEL_PATH")
+    weights_present = bool(model_path and Path(model_path).is_file())
+    model_status = (
+        "LOADED_BEST_PT"
+        if model_info["isLoaded"]
+        else "AVAILABLE_NOT_INITIALIZED"
+        if weights_present
+        else "UNAVAILABLE"
+    )
 
     return jsonify({
         "status": "UP" if "HEALTHY" in db_status else "DEGRADED",
@@ -38,11 +48,12 @@ def health_check():
         },
         "aiPipelines": {
             "foodDetector": "YOLO-Detection-Engine",
-            "yoloWeightsPresent": model_info["isLoaded"],
-            "modelPath": model_info["modelPath"],
+            "yoloWeightsPresent": weights_present,
+            "modelInitialized": model_info["isLoaded"],
+            "modelPath": model_info["modelPath"] if yolo_srv else (model_path or "unavailable"),
             "classesCount": model_info["classesCount"],
             "architecture": model_info["architecture"],
-            "status": "LOADED_BEST_PT" if model_info["isLoaded"] else "CALIBRATED_FALLBACK",
+            "status": model_status,
             "menuIntelligence": "ACTIVE",
             "segmentationEngine": "ACTIVE",
             "depthEstimator": "ACTIVE",

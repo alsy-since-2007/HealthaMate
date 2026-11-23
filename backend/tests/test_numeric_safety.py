@@ -13,6 +13,13 @@ class NumericSafetyTests(unittest.TestCase):
         self.assertIsNone(safe_scaled_round(None, 2))
         self.assertEqual(safe_round(1.256, 2), 1.26)
 
+    def test_safe_round_handles_values_with_failing_float_conversion(self):
+        class InvalidNumber:
+            def __float__(self):
+                raise RuntimeError("conversion failed")
+
+        self.assertIsNone(safe_round(InvalidNumber()))
+
     def test_volume_estimation_keeps_missing_geometry_as_none(self):
         estimate = VolumeEstimationService.estimate_volumes_and_weights(
             [{"boxId": "rice", "foodClass": "Rice", "areaCm2": None}],

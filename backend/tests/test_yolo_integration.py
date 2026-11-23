@@ -3,14 +3,25 @@ import json
 import base64
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 from PIL import Image
 
 from app import create_app
+import services.yolo_service as yolo_module
 from services.yolo_service import YOLOService, get_yolo_service
 
 
 class TestYOLOIntegration(unittest.TestCase):
     """End-to-End Test Suite for YOLO Model (best.pt) Integration into HealthMate."""
+
+    @classmethod
+    def sample_image_path(cls):
+        return Path(__file__).resolve().parents[2] / "Test_Images" / "1.jpeg"
+
+    @classmethod
+    def sample_image_data_url(cls):
+        content = cls.sample_image_path().read_bytes()
+        return "data:image/jpeg;base64," + base64.b64encode(content).decode("ascii")
 
     @classmethod
     def setUpClass(cls):
@@ -24,35 +35,38 @@ class TestYOLOIntegration(unittest.TestCase):
         cls.ctx.pop()
 
     def test_01_yolo_service_loading(self):
-        """Requirement 1 & 2: YOLO service must load best.pt weights with 69 food classes."""
+        """YOLO service loads the checked-in trained weights and their food classes."""
         srv = get_yolo_service()
         self.assertIsInstance(srv, YOLOService)
         info = srv.get_model_info()
         self.assertTrue(info["isLoaded"], f"Model not loaded from {info['modelPath']}")
-        self.assertEqual(info["classesCount"], 69)
+        self.assertEqual(info["classesCount"], 78)
         self.assertIn("Roti", info["classes"].values())
         self.assertIn("Rice", info["classes"].values())
         self.assertIn("Dal", info["classes"].values())
         self.assertIn("Paneer", info["classes"].values())
+        self.assertIn("Banana", info["classes"].values())
+        self.assertIn("Grapes", info["classes"].values())
+        self.assertIn("Fruit", info["classes"].values())
 
     def test_02_backend_startup_hook(self):
-        """Requirement 2: best.pt must be loaded at backend startup and surfaced in /health."""
-        self.assertIn("yolo_service", self.app.extensions)
-        yolo_ext = self.app.extensions["yolo_service"]
-        self.assertTrue(yolo_ext.is_loaded)
-
-        res = self.client.get("/health")
+        """Health probes report model state without initializing the detector."""
+        with patch.object(yolo_module, "_yolo_instance", None):
+            res = self.client.get("/health")
+            self.assertIsNone(yolo_module.get_yolo_service(load=False))
         self.assertEqual(res.status_code, 200)
         data = res.get_json()
         self.assertTrue(data["aiPipelines"]["yoloWeightsPresent"])
-        self.assertEqual(data["aiPipelines"]["status"], "LOADED_BEST_PT")
-        self.assertEqual(data["aiPipelines"]["classesCount"], 69)
+        self.assertFalse(data["aiPipelines"]["modelInitialized"])
+        self.assertEqual(data["aiPipelines"]["status"], "AVAILABLE_NOT_INITIALIZED")
+        self.assertEqual(data["aiPipelines"]["classesCount"], 0)
 
     def test_03_detect_json_payload(self):
         """Requirement 3, 5, 6, 7, 8, 10: POST /detect with JSON returns detected class, confidence, bounding box."""
         payload = {
             "mealType": "LUNCH",
             "dayOfWeek": "MONDAY",
+            "imageUrl": self.sample_image_data_url(),
             "saveToHistory": False,
         }
         res = self.client.post("/detect", json=payload)
@@ -101,9 +115,7 @@ class TestYOLOIntegration(unittest.TestCase):
     def test_04_detect_multipart_file_upload(self):
         """Requirement 4: POST /detect accepts image file upload via multipart/form-data."""
         # Create an in-memory sample JPEG image
-        img = Image.new("RGB", (640, 640), color=(180, 140, 100))
-        img_io = io.BytesIO()
-        img.save(img_io, "JPEG")
+        img_io = io.BytesIO(self.sample_image_path().read_bytes())
         img_io.seek(0)
 
         data = {
@@ -124,13 +136,8 @@ class TestYOLOIntegration(unittest.TestCase):
 
     def test_05_detect_base64_data_url(self):
         """Requirement 4: POST /detect accepts base64 data URI (camera snapshot / gallery)."""
-        img = Image.new("RGB", (320, 320), color=(120, 200, 150))
-        img_io = io.BytesIO()
-        img.save(img_io, "JPEG")
-        b64_str = "data:image/jpeg;base64," + base64.b64encode(img_io.getvalue()).decode("utf-8")
-
         payload = {
-            "imageUrl": b64_str,
+            "imageUrl": self.sample_image_data_url(),
             "mealType": "DINNER",
             "dayOfWeek": "FRIDAY",
             "saveToHistory": False,
@@ -148,7 +155,7 @@ class TestYOLOIntegration(unittest.TestCase):
     def test_06_yolo_direct_predict_method(self):
         """Requirement 1: YOLOService.predict() directly returns detections."""
         srv = get_yolo_service()
-        img = Image.new("RGB", (640, 640), color=(200, 180, 160))
+        img = Image.open(self.sample_image_path()).convert("RGB")
         dets = srv.predict(img)
         self.assertIsInstance(dets, list)
         self.assertTrue(len(dets) > 0)

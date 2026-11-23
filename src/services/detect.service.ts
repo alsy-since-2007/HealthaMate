@@ -1,5 +1,7 @@
 import api from './api';
 
+const DETECTION_TIMEOUT_MS = 15_000;
+
 export interface BoundingBox {
   x: number;
   y: number;
@@ -123,7 +125,9 @@ export const detectService = {
    * Run YOLO food detection pipeline on uploaded image or URL.
    */
   async detectFood(payload: DetectRequest): Promise<DetectResponse> {
-    const res = await api.post<DetectResponse>('/detect', payload);
+    const res = await api.post<DetectResponse>('/detect', payload, {
+      timeout: DETECTION_TIMEOUT_MS,
+    });
     return res.data;
   },
 
@@ -140,6 +144,7 @@ export const detectService = {
 
     const res = await api.post<DetectResponse>('/detect', formData, {
       headers: { 'Content-Type': 'multipart/form-data' },
+      timeout: DETECTION_TIMEOUT_MS,
     });
     return res.data;
   },

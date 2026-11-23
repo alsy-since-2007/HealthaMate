@@ -13,12 +13,14 @@ def safe_float(value) -> Optional[float]:
 
 
 def safe_round(value, digits: int = 2) -> Optional[float]:
-    numeric_value = safe_float(value)
-    if numeric_value is None:
-        return None
     try:
+        if value is None:
+            return None
+        numeric_value = float(value)
+        if not math.isfinite(numeric_value):
+            return None
         return round(numeric_value, digits)
-    except (TypeError, ValueError, OverflowError):
+    except Exception:
         return None
 
 

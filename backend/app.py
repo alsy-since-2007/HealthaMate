@@ -45,6 +45,10 @@ def create_app(config_name: str = None) -> Flask:
                 app.logger.warning("Invalid DATABASE_URL; using SQLite fallback.")
             else:
                 app.logger.warning("No DATABASE_URL configured; using SQLite fallback.")
+            if config_name == "production":
+                app.logger.warning(
+                    "Production is using local SQLite; configure DATABASE_URL for persistent, shared storage."
+                )
         app.config["SQLALCHEMY_DATABASE_URI"] = database_uri
 
     database_provider = make_url(database_uri).get_backend_name().upper()
@@ -85,6 +89,17 @@ def create_app(config_name: str = None) -> Flask:
 
     # 4. Register Route Blueprints
     register_routes(app)
+    from routes.detect import (
+        DEPTH_TIMEOUT_SECONDS,
+        REQUEST_TIMEOUT_SECONDS,
+        YOLO_TIMEOUT_SECONDS,
+    )
+    app.logger.info(
+        "[SCANNER CONFIG] YOLO_TIMEOUT_SECONDS=%s DEPTH_TIMEOUT_SECONDS=%s REQUEST_TIMEOUT_SECONDS=%s",
+        YOLO_TIMEOUT_SECONDS,
+        DEPTH_TIMEOUT_SECONDS,
+        REQUEST_TIMEOUT_SECONDS,
+    )
 
     # 5. Route for serving uploaded images
     @app.route("/uploads/<path:filename>")
@@ -104,9 +119,14 @@ def create_app(config_name: str = None) -> Flask:
     def method_not_allowed(e):
         return jsonify({"success": False, "error": "HTTP Method not allowed on this endpoint"}), 405
 
+    @app.errorhandler(413)
+    def request_entity_too_large(_e):
+        return jsonify({"success": False, "error": "IMAGE_TOO_LARGE"}), 413
+
     @app.errorhandler(500)
     def internal_server_error(e):
-        return jsonify({"success": False, "error": "Internal server error", "details": str(e)}), 500
+        app.logger.error("Unhandled server error.", exc_info=(type(e), e, e.__traceback__))
+        return jsonify({"success": False, "error": "Internal server error"}), 500
 
     # 7. Schema Consistency Validation & Migration
     with app.app_context():
@@ -137,12 +157,12 @@ app = create_app()
 if __name__ == "__main__":
     port = int(os.getenv("PORT", 5000))
     host = os.getenv("HOST", "0.0.0.0")
-    default_debug = "0" if os.getenv("FLASK_ENV") == "production" else "1"
-    debug = os.getenv("FLASK_DEBUG", default_debug).lower() in ("1", "true", "yes")
+    debug = os.getenv("FLASK_DEBUG", "0").lower() in ("1", "true", "yes")
     print(f"\n=======================================================")
     print(f"  HealthMate AI Nutrition Intelligence Backend")
     print(f"  Serving IIM Sambalpur Campus Cafeteria & Mess Ecosystem")
     print(f"  Listening on: http://localhost:{port}")
     print(f"  CORS Enabled for configured frontend origins")
     print(f"=======================================================\n")
-    app.run(host=host, port=port, debug=debug)
+    use_reloader = debug and os.getenv("FLASK_ENV", "development").lower() != "production"
+    app.run(host=host, port=port, debug=debug, use_reloader=use_reloader)

@@ -111,7 +111,7 @@ class ProductionConfig(Config):
 class TestingConfig(Config):
     DEBUG = True
     TESTING = True
-    SQLALCHEMY_DATABASE_URI = f"sqlite:///{BASE_DIR / 'test_healthmate.db'}"
+    SQLALCHEMY_DATABASE_URI = "sqlite:///:memory:"
 
 
 config_by_name = {

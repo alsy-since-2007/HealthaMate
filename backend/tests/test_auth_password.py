@@ -7,6 +7,7 @@ from config import Config
 from database.seed_admin import ADMIN_EMAIL, LEGACY_ADMIN_EMAIL, ensure_admin_account
 from models import AuthSession, User, db
 from routes.analytics import analytics_bp
+from routes.profile import profile_bp
 from routes.recommendations import recommendations_bp
 from services.user_profile_service import UserProfileService
 from sqlalchemy.pool import StaticPool
@@ -34,6 +35,7 @@ class PasswordAuthenticationTestCase(unittest.TestCase):
         db.init_app(cls.app)
         cls.app.register_blueprint(auth_bp)
         cls.app.register_blueprint(analytics_bp)
+        cls.app.register_blueprint(profile_bp)
         cls.app.register_blueprint(recommendations_bp)
         with cls.app.app_context():
             db.create_all()
@@ -158,6 +160,55 @@ class PasswordAuthenticationTestCase(unittest.TestCase):
         logout = self.client.post("/auth/logout", headers=headers)
         self.assertEqual(logout.status_code, 200)
         self.assertEqual(self.client.get("/auth/me", headers=headers).status_code, 401)
+
+    def test_health_score_distinguishes_onboarding_from_missing_daily_activity(self):
+        registration = self.client.post("/auth/register", json={
+            "email": self.email,
+            "name": "Auth Test Student",
+            "rollNumber": "TEST-100",
+            "password": "secure-password-2026",
+        })
+        self.assertEqual(registration.status_code, 201)
+        registration_data = registration.get_json()["data"]
+        headers = {"Authorization": f"Bearer {registration_data['token']}"}
+
+        incomplete_score = self.client.get("/analytics/health-score", headers=headers)
+        self.assertEqual(incomplete_score.status_code, 409)
+
+        with self.app.app_context():
+            user = User.query.filter_by(email=self.email).one()
+            profile = UserProfileService.update_profile(user.id, {
+                "age": 25,
+                "gender": "OTHER",
+                "height": 170,
+                "weight": 65,
+                "activityLevel": "MODERATELY_ACTIVE",
+                "goalType": "MUSCLE_GAIN",
+                "completeOnboarding": True,
+            })
+            expected_profile_score = profile.health_score
+
+        login = self.client.post("/auth/login", json={
+            "email": self.email,
+            "password": "secure-password-2026",
+        })
+        self.assertEqual(login.status_code, 200)
+        logged_in_headers = {
+            "Authorization": f"Bearer {login.get_json()['data']['token']}"
+        }
+
+        saved_profile = self.client.get("/profile", headers=logged_in_headers)
+        self.assertEqual(saved_profile.status_code, 200)
+        self.assertTrue(saved_profile.get_json()["profile"]["onboardingComplete"])
+
+        completed_score = self.client.get(
+            "/analytics/health-score",
+            headers=logged_in_headers,
+        )
+        self.assertEqual(completed_score.status_code, 200)
+        score_data = completed_score.get_json()["healthScore"]
+        self.assertEqual(score_data["overallScore"], expected_profile_score)
+        self.assertEqual(score_data["scoreType"], "profile")
 
     def test_seeded_admin_password_is_hashed_and_login_issues_jwt(self):
         test_password = "test-admin-password"

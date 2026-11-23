@@ -1,7 +1,13 @@
 import unittest
 import json
+import base64
+from datetime import datetime
+from pathlib import Path
+from unittest.mock import patch
+
 from app import create_app
-from models import AuthSession, db, User
+from models import AuthSession, db, User, MonthlyMenu, MenuDay, MenuMeal, MealHistory
+from services.user_profile_service import UserProfileService
 
 
 class HealthMateAPITestCase(unittest.TestCase):
@@ -17,6 +23,22 @@ class HealthMateAPITestCase(unittest.TestCase):
                 AuthSession.query.filter_by(user_id=user.id).delete()
                 db.session.delete(user)
                 db.session.commit()
+            today = datetime.now()
+            menu = MonthlyMenu(
+                month=today.month,
+                year=today.year,
+                title="API Test Menu",
+                is_active=True,
+            )
+            menu_day = MenuDay(menu=menu, day_of_week=today.strftime("%A").upper())
+            db.session.add_all([
+                menu,
+                MenuMeal(menu_day=menu_day, meal_type="BREAKFAST", start_time="07:30", end_time="09:30"),
+                MenuMeal(menu_day=menu_day, meal_type="LUNCH", start_time="12:30", end_time="14:00"),
+                MenuMeal(menu_day=menu_day, meal_type="SNACKS", start_time="16:30", end_time="17:30"),
+                MenuMeal(menu_day=menu_day, meal_type="DINNER", start_time="19:30", end_time="21:00"),
+            ])
+            db.session.commit()
 
     @classmethod
     def tearDownClass(cls):
@@ -26,6 +48,57 @@ class HealthMateAPITestCase(unittest.TestCase):
                 AuthSession.query.filter_by(user_id=user.id).delete()
                 db.session.delete(user)
                 db.session.commit()
+
+    def setUp(self):
+        email = "test.api@iimsambalpur.ac.in"
+        if self._testMethodName == "test_03_auth_login":
+            with self.app.app_context():
+                user = User.query.filter_by(email=email).first()
+                if user:
+                    AuthSession.query.filter_by(user_id=user.id).delete()
+                    db.session.delete(user)
+                    db.session.commit()
+            return
+
+        with self.app.app_context():
+            user_exists = User.query.filter_by(email=email).first() is not None
+        if not user_exists:
+            registration = self.client.post("/auth/register", json={
+                "email": email,
+                "name": "Test API User",
+                "rollNumber": "TEST-API-001",
+                "password": "TestPassword2026",
+            })
+            self.assertEqual(registration.status_code, 201, registration.get_json())
+
+        login = self.client.post("/auth/login", json={
+            "email": email,
+            "password": "TestPassword2026",
+        })
+        self.assertEqual(login.status_code, 200, login.get_json())
+        self.__class__.auth_token = login.get_json()["data"]["token"]
+        with self.app.app_context():
+            user = User.query.filter_by(email=email).one()
+            UserProfileService.update_profile(user.id, {
+                "age": 25,
+                "gender": "OTHER",
+                "height": 170,
+                "weight": 65,
+                "activityLevel": "MODERATELY_ACTIVE",
+                "goalType": "MUSCLE_GAIN",
+                "completeOnboarding": True,
+            })
+            MealHistory.query.filter_by(user_id=user.id).delete()
+            db.session.add(MealHistory(
+                user_id=user.id,
+                meal_type="BREAKFAST",
+                total_calories=450,
+                total_protein=20,
+                total_carbs=60,
+                total_fat=12,
+                total_fiber=5,
+            ))
+            db.session.commit()
 
     def test_01_root_endpoint(self):
         """GET / should return platform metadata and route catalog."""
@@ -84,8 +157,32 @@ class HealthMateAPITestCase(unittest.TestCase):
             "dayOfWeek": "MONDAY",
             "saveToHistory": True,
         }
+        image_path = Path(__file__).resolve().parents[2] / "Test_Images" / "1.jpeg"
+        image_data = base64.b64encode(image_path.read_bytes()).decode("ascii")
+        payload["imageUrl"] = f"data:image/jpeg;base64,{image_data}"
         headers = {"Authorization": f"Bearer {getattr(self, 'auth_token', '')}"}
-        res = self.client.post("/detect", json=payload, headers=headers)
+        fake_detection = {
+            "success": True,
+            "foods": ["Roti"],
+            "detections": [{
+                "boxId": "api-test-roti",
+                "foodClass": "Roti",
+                "detectedClass": "Roti",
+                "genericClass": "Roti",
+                "confidence": 0.95,
+                "confidencePercentage": 95,
+                "coordinates": {"x": 20, "y": 20, "width": 80, "height": 60},
+            }],
+        }
+        with patch(
+            "routes.detect.get_yolo_service",
+            return_value=type(
+                "FakeYoloService",
+                (),
+                {"detect_food_classes": staticmethod(lambda **_kwargs: fake_detection)},
+            )(),
+        ):
+            res = self.client.post("/detect", json=payload, headers=headers)
         self.assertEqual(res.status_code, 200)
         data = res.get_json()
         self.assertTrue(data["success"])

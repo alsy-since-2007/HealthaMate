@@ -63,6 +63,7 @@ interface TrayFoodPrediction {
   matchedMenuItem?: string;
   confidence?: number;
   confidencePercentage?: number;
+  quantity?: number;
   estimatedWeight?: number;
   estimatedVolume?: number;
   portionConfidence?: number;
@@ -129,6 +130,91 @@ interface PortionSettings {
 }
 
 type JsonRecord = Record<string, unknown>;
+
+const SCANNER_REQUEST_TIMEOUT_MS = 15_000;
+const MAX_SCAN_IMAGE_BYTES = 10 * 1024 * 1024;
+const SCANNER_ERROR_MESSAGES: Record<string, string> = {
+  YOLO_TIMEOUT: 'Food detection timed out.',
+  DEPTH_TIMEOUT: 'Depth estimation timed out.',
+  SCAN_TIMEOUT: 'Scan exceeded processing limit.',
+  BACKEND_UNAVAILABLE: 'Backend unavailable. Please try again in a few moments.',
+  YOLO_UNAVAILABLE: 'Backend unavailable. Please try again in a few moments.',
+  YOLO_BUSY: 'Backend unavailable. Please try again in a few moments.',
+  PROXY_FAILURE: 'Scanner service unavailable.',
+  SCAN_FAILED: 'Unable to analyze this tray. Please try again.',
+  INVALID_BACKEND_RESPONSE: 'Backend unavailable. Please try again in a few moments.',
+  INVALID_IMAGE: 'Invalid image. Please upload a valid image file.',
+  IMAGE_TOO_LARGE: 'Image too large. Please use an image under 10 MB.',
+};
+
+const dataUrlToBlob = (dataUrl: string): Blob => {
+  const [header, encoded] = dataUrl.split(',', 2);
+  if (!header?.startsWith('data:image/') || !encoded) {
+    throw new Error(SCANNER_ERROR_MESSAGES.INVALID_IMAGE);
+  }
+  const binary = atob(encoded);
+  const bytes = new Uint8Array(binary.length);
+  for (let index = 0; index < binary.length; index += 1) {
+    bytes[index] = binary.charCodeAt(index);
+  }
+  const mimeType = header.match(/^data:(image\/[a-zA-Z0-9.+-]+);base64$/)?.[1];
+  if (!mimeType) throw new Error(SCANNER_ERROR_MESSAGES.INVALID_IMAGE);
+  return new Blob([bytes], { type: mimeType });
+};
+
+const compressTrayImage = async (source: Blob): Promise<Blob> => {
+  let bitmap: ImageBitmap;
+  try {
+    bitmap = await createImageBitmap(source);
+  } catch {
+    throw new Error(SCANNER_ERROR_MESSAGES.INVALID_IMAGE);
+  }
+
+  try {
+    const scale = Math.min(1, 1280 / Math.max(bitmap.width, bitmap.height));
+    const width = Math.max(1, Math.round(bitmap.width * scale));
+    const height = Math.max(1, Math.round(bitmap.height * scale));
+    const canvas = document.createElement('canvas');
+    canvas.width = width;
+    canvas.height = height;
+    const context = canvas.getContext('2d');
+    if (!context) throw new Error('Unable to prepare the tray image.');
+    context.drawImage(bitmap, 0, 0, width, height);
+
+    const compressed = await new Promise<Blob>((resolve, reject) => {
+      canvas.toBlob(
+        (blob) => blob
+          ? resolve(blob)
+          : reject(new Error('Unable to compress the tray image.')),
+        'image/jpeg',
+        0.75
+      );
+    });
+    if (compressed.size > MAX_SCAN_IMAGE_BYTES) {
+      throw new Error(SCANNER_ERROR_MESSAGES.IMAGE_TOO_LARGE);
+    }
+    console.info('[TrayScanner] Image compressed:', {
+      originalBytes: source.size,
+      compressedBytes: compressed.size,
+      width,
+      height,
+      mimeType: compressed.type,
+    });
+    return compressed;
+  } finally {
+    bitmap.close();
+  }
+};
+
+const blobToDataUrl = (blob: Blob): Promise<string> =>
+  new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => typeof reader.result === 'string'
+      ? resolve(reader.result)
+      : reject(new Error(SCANNER_ERROR_MESSAGES.INVALID_IMAGE));
+    reader.onerror = () => reject(new Error(SCANNER_ERROR_MESSAGES.INVALID_IMAGE));
+    reader.readAsDataURL(blob);
+  });
 
 const isRecord = (value: unknown): value is JsonRecord =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -234,6 +320,7 @@ const normalizePredictionResponse = (response: unknown): TrayPredictionData => {
       mappedDish: getString(item.mappedDish, item.foodName, item.name, item.label),
       confidence: confidenceAsFraction,
       confidencePercentage: confidenceAsPercent,
+      quantity: getNumber(item.quantity, item.pieceCount, item.detectedCount),
       estimatedWeight: getNumber(item.estimatedWeight, item.estimatedPortion, item.portion, item.weight),
       estimatedVolume: getNumber(item.estimatedVolume, item.volumeCm3, item.volume_cm3),
       portionConfidence: getNumber(item.portionConfidence, item.portion_confidence),
@@ -570,7 +657,6 @@ export function TrayScannerModal({
     }
 
     stopCamera();
-    setSelectedImage(dataUrl);
     setSourceMode('UPLOAD');
     handleAnalyzeTray(dataUrl, selectedMealType);
   };
@@ -580,25 +666,22 @@ export function TrayScannerModal({
     const file = e.target.files?.[0];
     if (!file) return;
 
+    if (!file.type.startsWith('image/')) {
+      setQualityError(SCANNER_ERROR_MESSAGES.INVALID_IMAGE);
+      e.target.value = '';
+      return;
+    }
     setQualityError(null);
-    const reader = new FileReader();
-    reader.onload = (event) => {
-      const resUrl = typeof event.target?.result === 'string' ? event.target.result : '';
-      if (!resUrl) {
-        setQualityError('Unable to read the selected image. Please choose another image.');
-        return;
-      }
-      setSelectedImage(resUrl);
-      setSourceMode('UPLOAD');
-      handleAnalyzeTray(resUrl, selectedMealType);
-    };
-    reader.onerror = () => setQualityError('Unable to read the selected image. Please choose another image.');
-    reader.readAsDataURL(file);
+    setSourceMode('UPLOAD');
+    handleAnalyzeTray(file, selectedMealType);
   };
 
   // Analyze the selected tray image.
-  const handleAnalyzeTray = async (imgUrl = selectedImage, mType = selectedMealType) => {
-    if (!imgUrl) {
+  const handleAnalyzeTray = async (
+    image: string | Blob = selectedImage,
+    mType = selectedMealType
+  ) => {
+    if (!image || (typeof image === 'string' && !image.startsWith('data:image/'))) {
       setQualityError('Upload a tray image or capture one with your camera first.');
       return;
     }
@@ -610,30 +693,114 @@ export function TrayScannerModal({
     setRotiBoxId(null);
     setRotiCount(null);
     setQualityError(null);
+    const controller = new AbortController();
+    const timeout = window.setTimeout(
+      () => controller.abort(),
+      SCANNER_REQUEST_TIMEOUT_MS
+    );
     try {
-      const responsePromise = fetch('/api/predict-food', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          ...(sessionToken ? { Authorization: `Bearer ${sessionToken}` } : {})
-        },
-        body: JSON.stringify({
-          mealType: mType,
-          imageUrl: imgUrl,
-          saveToHistory: false,
-          debugMode: isPortionAdmin && portionDebugMode,
-        })
-      });
+      const sourceBlob = typeof image === 'string' ? dataUrlToBlob(image) : image;
+      const compressedImage = await compressTrayImage(sourceBlob);
+      const previewUrl = await blobToDataUrl(compressedImage);
+      if (requestId !== analysisRequestId.current) return;
+      setSelectedImage(previewUrl);
+
+      const formData = new FormData();
+      const scanRequestId = crypto.randomUUID();
+      formData.append('image', compressedImage, 'tray-scan.jpg');
+      formData.append('mealType', mType);
+      formData.append('saveToHistory', 'false');
+      formData.append('debugMode', String(isPortionAdmin && portionDebugMode));
+      formData.append('requestId', scanRequestId);
+
+      const fetchScan = async () => {
+        for (let attempt = 0; attempt < 2; attempt += 1) {
+          const attemptStarted = performance.now();
+          try {
+            const response = await fetch('/api/predict-food', {
+              method: 'POST',
+              headers: sessionToken ? { Authorization: `Bearer ${sessionToken}` } : {},
+              body: formData,
+              signal: controller.signal,
+            });
+            console.info('[TrayScanner] Scan request completed:', {
+              attempt: attempt + 1,
+              status: response.status,
+              durationMs: Math.round(performance.now() - attemptStarted),
+            });
+            return response;
+          } catch (error) {
+            console.error('[TrayScanner] Scan request network exception:', {
+              attempt: attempt + 1,
+              durationMs: Math.round(performance.now() - attemptStarted),
+              error,
+            });
+            if (
+              attempt === 0 &&
+              !controller.signal.aborted &&
+              error instanceof TypeError
+            ) {
+              console.warn('[TrayScanner] Network request failed; retrying once:', error);
+              continue;
+            }
+            throw error;
+          }
+        }
+        throw new Error(SCANNER_ERROR_MESSAGES.BACKEND_UNAVAILABLE);
+      };
+      const responsePromise = fetchScan().then(
+        (response) => ({ response }),
+        (error: unknown) => ({ error })
+      );
       await new Promise((resolve) => setTimeout(resolve, 600));
       setAnalysisStage('Calculating nutritional profile...');
       await new Promise((resolve) => setTimeout(resolve, 600));
       setAnalysisStage('Generating meal insights...');
       await new Promise((resolve) => setTimeout(resolve, 600));
 
-      const res = await responsePromise;
-      const data = await res.json().catch(() => null);
-      if (!res.ok || data?.success === false) {
-        throw new Error(data?.error || data?.message || `Unable to analyze this tray (HTTP ${res.status}).`);
+      const fetchResult = await responsePromise;
+      if ('error' in fetchResult) throw fetchResult.error;
+      const res = fetchResult.response;
+      const responseBody = await res.text();
+      let data: unknown = null;
+      try {
+        data = responseBody ? JSON.parse(responseBody) : null;
+      } catch (error) {
+        console.error('[TrayScanner] Invalid JSON response:', {
+          status: res.status,
+          body: responseBody.slice(0, 1000),
+          error,
+        });
+        if (res.status === 413) {
+          throw new Error(SCANNER_ERROR_MESSAGES.IMAGE_TOO_LARGE);
+        }
+        if (res.status >= 500) {
+          throw new Error(SCANNER_ERROR_MESSAGES.BACKEND_UNAVAILABLE);
+        }
+        throw new Error(SCANNER_ERROR_MESSAGES.BACKEND_UNAVAILABLE);
+      }
+      const responseRecord = isRecord(data) ? data : {};
+      const errorCode = getString(responseRecord.error);
+      console.info('[TrayScanner] Scan response received:', {
+        status: res.status,
+        body: responseBody.slice(0, 1000),
+      });
+      if (!res.ok || responseRecord.success === false) {
+        const message = getString(responseRecord.message, responseRecord.error);
+        const safeUpstreamMessage = message && !/failed to fetch|application failed to respond/i.test(message)
+          ? message
+          : undefined;
+        throw new Error(
+          res.status === 413
+            ? SCANNER_ERROR_MESSAGES.IMAGE_TOO_LARGE
+            :
+          (errorCode && SCANNER_ERROR_MESSAGES[errorCode]) ||
+          (res.status >= 500
+            ? SCANNER_ERROR_MESSAGES.BACKEND_UNAVAILABLE
+            : undefined) ||
+          safeUpstreamMessage ||
+          `Unable to analyze this tray (HTTP ${res.status}).`
+        );
       }
 
       const parsedData = normalizePredictionResponse(data);
@@ -657,9 +824,24 @@ export function TrayScannerModal({
       setRotiCount(null);
     } catch (e) {
       if (requestId !== analysisRequestId.current) return;
-      console.error('[TrayScanner] Analysis failed:', e);
-      setQualityError(e instanceof Error ? e.message : 'Failed to analyze the selected tray image.');
+      const timedOut = e instanceof Error && e.name === 'AbortError';
+      console.error(
+        timedOut ? '[TrayScanner] Scan request timed out:' : '[TrayScanner] Scan request failed:',
+        e
+      );
+      setQualityError(
+        timedOut
+          ? SCANNER_ERROR_MESSAGES.SCAN_TIMEOUT
+          : e instanceof Error
+            ? e instanceof TypeError ||
+              e.message === 'Failed to fetch' ||
+              e.message === 'fetch failed'
+              ? SCANNER_ERROR_MESSAGES.BACKEND_UNAVAILABLE
+              : e.message
+            : 'Failed to analyze the selected tray image.'
+      );
     } finally {
+      window.clearTimeout(timeout);
       if (requestId === analysisRequestId.current) {
         setIsAnalyzing(false);
         setAnalysisStage('');
@@ -805,6 +987,7 @@ export function TrayScannerModal({
       const itemsToLog = detailedPredictions.map((item) => ({
         foodName: item.mappedDish || item.mappedFoodItem?.name || item.foodClass,
         servingWeight: weights[item.boxId] ?? item.estimatedWeight,
+        pieceCount: item.quantity,
         menuItemId: item.menuItemId,
         genericClass: item.genericClass || item.detectedClass || item.foodClass,
         userConfirmed: true,
@@ -1325,6 +1508,11 @@ export function TrayScannerModal({
                               <div className="flex items-center justify-between">
                                 <span className="text-sm font-semibold text-foreground">
                                   {pred.mappedDish || pred.mappedFoodItem?.name || detectedName}
+                                  {pred.quantity != null && (
+                                    <span className="ml-2 text-xs font-medium text-theme-secondary">
+                                      Quantity: {pred.quantity}
+                                    </span>
+                                  )}
                                 </span>
                                 <span className={`text-xs font-mono font-bold ${isLowConfidence ? 'text-amber-300' : 'text-emerald-300'}`}>
                                   {confidence == null ? 'Not Available' : `${safeRound(confidence) ?? 'Not Available'}%`}
